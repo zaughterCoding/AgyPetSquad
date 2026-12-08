@@ -3,10 +3,11 @@ import { readFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { createInterface } from 'node:readline';
-import { readGeminiQuota } from '../../shared/quota-service.mjs';
+import { fetchAgyUsageQuota, readGeminiQuota } from '../../shared/quota-service.mjs';
 import { resolveDataDir } from '../../shared/workflow-store.mjs';
 import { sessionFiles } from './session-watcher.mjs';
 
+const GEMINI_TTL = 180000;
 const CODEX_TTL = 20000;
 const CLAUDE_TTL = 180000;
 const DEEPSEEK_TTL = 60000;
@@ -83,12 +84,16 @@ export class QuotaService {
     fetchImpl = globalThis.fetch, env = process.env, dataDir = resolveDataDir(),
     codexHome = env.CODEX_HOME || path.join(os.homedir(), '.codex'),
     claudeHome = env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude'),
+    agyCommand, execFileImpl,
   } = {}) {
     this.fetch = fetchImpl;
     this.env = env;
     this.codexHome = codexHome;
     this.claudeCredentialFile = path.join(claudeHome, '.credentials.json');
     this.geminiFile = path.join(dataDir, 'gemini-quota.json');
+    this.geminiCacheFile = path.join(dataDir, 'gemini-quota-cache.json');
+    this.agyCommand = agyCommand;
+    this.execFile = execFileImpl;
   }
 
   #deepseekKey(settings) {
@@ -213,8 +218,9 @@ export class QuotaService {
   getSnapshot({ settings = {}, state } = {}) {
     const deepseek = this.#cache.get('deepseek');
     const key = this.#deepseekKey(settings);
+    const gemini = this.#cache.get('gemini')?.value ?? null;
     return {
-      gemini: state ? readGeminiQuota(this.geminiFile, state, settings) : null,
+      gemini: state ? readGeminiQuota(this.geminiFile, state, settings, gemini) : null,
       codex: this.#cache.get('codex')?.value ?? codexEmpty,
       claude: this.#cache.get('claude')?.value ?? claudeEmpty,
       deepseek: (deepseek?.key === key ? deepseek.value : null)
@@ -235,6 +241,11 @@ export class QuotaService {
     const expiration = Number(credentials?.expiresAt);
     const expired = expiration > 0 && expiration * (expiration < 1e12 ? 1000 : 1) <= Date.now();
     await Promise.all([
+      this.#cached('gemini', '', GEMINI_TTL, forceRefresh, async () =>
+        (await fetchAgyUsageQuota({
+          env: this.env, agyCommand: this.agyCommand, execFileImpl: this.execFile,
+          cacheFile: this.geminiCacheFile, forceRefresh,
+        }))?.quota ?? null),
       this.#cached('codex', '', CODEX_TTL, forceRefresh, () => this.#codexQuota()),
       this.#cached('claude', JSON.stringify([token, expired, credentials?.subscriptionType]), CLAUDE_TTL, forceRefresh, () =>
         this.#claudeQuota(token ? credentials : null, expired)),

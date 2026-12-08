@@ -1,5 +1,6 @@
+import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { createReadStream } from 'node:fs';
+import { createReadStream, existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -7,6 +8,7 @@ import { createInterface } from 'node:readline';
 import { sessionFiles } from '../sidecars/overlay/session-watcher.mjs';
 import { WorkflowStore, readJson, resolveDataDir, writeAtomicJson } from './workflow-store.mjs';
 
+const GEMINI_TTL = 180000;
 const CODEX_TTL = 10000;
 const CLAUDE_TTL = 180000;
 const DEEPSEEK_TTL = 60000;
@@ -120,8 +122,109 @@ function computeGeminiQuota(state, settings, fileData) {
   };
 }
 
-export function readGeminiQuota(file, state, settings) {
-  return computeGeminiQuota(state, settings, optionalJson(file));
+function fractionWindow(fraction, resetsAt) {
+  const value = Number(fraction);
+  if (!Number.isFinite(value)) return null;
+  const remaining = Math.min(1, Math.max(0, value));
+  return quotaWindow(Number(((1 - remaining) * 100).toFixed(4)), resetsAt);
+}
+
+export function resolveAgyBinary(env = process.env) {
+  const configured = text(env?.AGY_BIN)?.trim();
+  if (configured) return configured;
+  const standard = path.join(os.homedir(), '.gemini', 'bin', process.platform === 'win32' ? 'agy.exe' : 'agy');
+  if (existsSync(standard)) return standard;
+  return 'agy';
+}
+
+export function parseAgyUsageOutput(stdout) {
+  if (typeof stdout !== 'string' || !stdout.trim()) return null;
+  let payload = null;
+  try { payload = JSON.parse(stdout.trim()); } catch {
+    for (const line of stdout.split(/\r?\n/).reverse()) {
+      const trimmed = line.trim();
+      if (!trimmed.startsWith('{') || !trimmed.endsWith('}')) continue;
+      try { payload = JSON.parse(trimmed); break; } catch {}
+    }
+  }
+  if (!payload || typeof payload !== 'object') return null;
+
+  let fiveHour = null;
+  let sevenDay = null;
+  const groups = Array.isArray(payload.command?.data?.groups) ? payload.command.data.groups : [];
+  const geminiGroup = groups.find((group) =>
+    /gemini/i.test(group?.name || '') || (Array.isArray(group?.buckets) && group.buckets.some((bucket) => /^gemini-/i.test(bucket?.id || ''))));
+  if (Array.isArray(geminiGroup?.buckets)) {
+    for (const bucket of geminiGroup.buckets) {
+      const id = String(bucket?.id || '');
+      const win = String(bucket?.window || '');
+      const name = String(bucket?.name || '');
+      const parsed = fractionWindow(bucket?.remaining_fraction, bucket?.reset_time);
+      if (!parsed) continue;
+      if (win === '5h' || /5h/i.test(id) || /five\s*hour/i.test(name)) fiveHour = parsed;
+      else if (win === 'weekly' || /weekly|7d/i.test(id) || /weekly/i.test(name)) sevenDay = parsed;
+    }
+  }
+
+  if (!fiveHour && !sevenDay && typeof payload.response === 'string') {
+    for (const line of payload.response.split(/\r?\n/)) {
+      const match = /^Gemini[^\t]*\t([^\t]+)\t(\d+(?:\.\d+)?)%\t([^\r\n]+)/i.exec(line.trim());
+      if (!match) continue;
+      const parsed = quotaWindow(100 - Number(match[2]), match[3].trim());
+      if (!parsed) continue;
+      if (/five\s*hour|5h/i.test(match[1])) fiveHour = parsed;
+      else if (/weekly|7d/i.test(match[1])) sevenDay = parsed;
+    }
+  }
+
+  if (!fiveHour && !sevenDay) return null;
+  return { fiveHour, sevenDay, statusText: 'Antigravity CLI (/usage)', source: 'agy-cli' };
+}
+
+function defaultExecFile(command, args, options) {
+  return new Promise((resolve, reject) => {
+    execFile(command, args, options, (error, stdout, stderr) => {
+      if (error) reject(error);
+      else resolve({ stdout, stderr });
+    });
+  });
+}
+
+export async function fetchAgyUsageQuota({
+  env = process.env, agyCommand, execFileImpl = defaultExecFile, cacheFile, forceRefresh = false,
+} = {}) {
+  if (agyCommand === null || agyCommand === false) return null;
+  if (!forceRefresh && cacheFile) {
+    const saved = optionalJson(cacheFile);
+    const age = Date.now() - saved?.fetchedAt;
+    if (age >= 0 && age < GEMINI_TTL && (saved.quota?.fiveHour || saved.quota?.sevenDay)) return saved;
+  }
+  const command = agyCommand || resolveAgyBinary(env);
+  try {
+    const { stdout } = await execFileImpl(command, ['-p', '/usage', '--output-format', 'json'], {
+      timeout: 10000, windowsHide: true, maxBuffer: 512 * 1024, env,
+    });
+    const quota = parseAgyUsageOutput(stdout);
+    if (!quota) return null;
+    const snapshot = { fetchedAt: Date.now(), quota };
+    if (cacheFile) {
+      try { writeAtomicJson(cacheFile, snapshot); }
+      catch { /* Keep serving in-memory Gemini quota if the cache file is unavailable. */ }
+    }
+    return snapshot;
+  } catch {
+    return null;
+  }
+}
+
+export function readGeminiQuota(file, state, settings, liveQuota = null) {
+  const fileData = optionalJson(file);
+  const merged = liveQuota ? { ...liveQuota, ...fileData,
+    fiveHour: fileData?.fiveHour ?? liveQuota.fiveHour,
+    sevenDay: fileData?.sevenDay ?? liveQuota.sevenDay,
+    statusText: fileData?.statusText ?? liveQuota.statusText,
+  } : fileData;
+  return computeGeminiQuota(state, settings, merged);
 }
 
 export class QuotaService {
@@ -133,6 +236,7 @@ export class QuotaService {
     fetchImpl = globalThis.fetch, env = process.env, dataDir = resolveDataDir(),
     codexHome = env.CODEX_HOME || path.join(os.homedir(), '.codex'),
     claudeHome = env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude'),
+    agyCommand, execFileImpl,
   } = {}) {
     this.fetch = fetchImpl;
     this.env = env;
@@ -141,6 +245,9 @@ export class QuotaService {
     this.claudeCredentialFile = path.join(claudeHome, '.credentials.json');
     this.claudeCacheFile = path.join(this.store.dataDir, 'claude-quota-cache.json');
     this.geminiFile = path.join(this.store.dataDir, 'gemini-quota.json');
+    this.geminiCacheFile = path.join(this.store.dataDir, 'gemini-quota-cache.json');
+    this.agyCommand = agyCommand;
+    this.execFile = execFileImpl;
   }
 
   #deepseekKey(settings) {
@@ -278,14 +385,15 @@ export class QuotaService {
   }
 
   getSnapshot({ settings = {}, state = this.store.read() } = {}) {
+    const gemini = this.#cache.get('gemini');
     const codex = this.#cache.get('codex');
     const claude = this.#cache.get('claude');
     const deepseek = this.#cache.get('deepseek');
     const key = this.#deepseekKey(settings);
     const currentDeepseek = deepseek?.key === key ? deepseek : null;
     return {
-      fetchedAt: iso(Math.max(this.#startedAt, codex?.time ?? 0, claude?.time ?? 0, currentDeepseek?.time ?? 0)),
-      gemini: readGeminiQuota(this.geminiFile, state, settings),
+      fetchedAt: iso(Math.max(this.#startedAt, gemini?.time ?? 0, codex?.time ?? 0, claude?.time ?? 0, currentDeepseek?.time ?? 0)),
+      gemini: readGeminiQuota(this.geminiFile, state, settings, gemini?.value ?? null),
       codex: codex?.value ?? codexEmpty,
       claude: claude?.value ?? claudeEmpty,
       deepseek: currentDeepseek?.value
@@ -306,6 +414,11 @@ export class QuotaService {
     const expired = expiration > 0 && expiration * (expiration < 1e12 ? 1000 : 1) <= Date.now();
     const claudeKey = token ? createHash('sha256').update(JSON.stringify([token, expired, credentials?.subscriptionType])).digest('hex') : '';
     await Promise.all([
+      this.#cached('gemini', '', GEMINI_TTL, forceRefresh, async () =>
+        (await fetchAgyUsageQuota({
+          env: this.env, agyCommand: this.agyCommand, execFileImpl: this.execFile,
+          cacheFile: this.geminiCacheFile, forceRefresh,
+        })) ?? { fetchedAt: Date.now(), quota: null }),
       this.#cached('codex', '', CODEX_TTL, forceRefresh, () => this.#codexQuota(forceRefresh)),
       this.#cached('claude', claudeKey, CLAUDE_TTL, forceRefresh, () =>
         this.#claudeQuota(token ? credentials : null, expired, claudeKey, forceRefresh)),

@@ -13,7 +13,7 @@ import { AGENTS, WorkflowStore, computeVisibleAgents, normalizeProjectId, resolv
 import { SettingsStore } from '../shared/settings-store.mjs';
 import { demoSteps } from '../shared/workflow-demo.mjs';
 import { startServer } from '../sidecars/overlay/main.mjs';
-import { QuotaService } from '../shared/quota-service.mjs';
+import { QuotaService, parseAgyUsageOutput } from '../shared/quota-service.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const run = promisify(execFile);
@@ -26,7 +26,7 @@ function fixture(t) {
     watcherOptions: {
       codexHome: path.join(dir, 'codex'), claudeHome: path.join(dir, 'claude'), deepseekHome: path.join(dir, 'deepseek'),
     },
-    quotaOptions: { env: {}, fetchImpl: () => assert.fail('Unexpected network request') },
+    quotaOptions: { env: {}, agyCommand: null, fetchImpl: () => assert.fail('Unexpected network request') },
   };
 }
 
@@ -421,7 +421,7 @@ test('fetches Claude OAuth usage, coalesces requests, caches for three minutes a
   let time = Date.now();
   t.mock.method(Date, 'now', () => time);
   const reset = '2026-12-07T17:00:00.000Z';
-  const options = { dataDir: dir, ...watcherOptions, env: {}, fetchImpl: async (url, request) => {
+  const options = { dataDir: dir, ...watcherOptions, env: {}, agyCommand: null, fetchImpl: async (url, request) => {
     calls++;
     assert.equal(url, 'https://api.anthropic.com/api/oauth/usage');
     assert.equal(request.headers.Authorization, 'Bearer oauth-secret');
@@ -464,7 +464,7 @@ test('returns DeepSeek balances with isolated credentials and computes Gemini qu
   const env = {};
   let time = Date.now();
   t.mock.method(Date, 'now', () => time);
-  const service = new QuotaService({ dataDir: dir, ...watcherOptions, env, fetchImpl: async (url, request) => {
+  const service = new QuotaService({ dataDir: dir, ...watcherOptions, env, agyCommand: null, fetchImpl: async (url, request) => {
     assert.equal(url, 'https://api.deepseek.com/user/balance');
     assert.equal(request.method, 'GET');
     assert.equal(request.redirect, 'error');
@@ -475,9 +475,15 @@ test('returns DeepSeek balances with isolated credentials and computes Gemini qu
       { currency: 'USD', total_balance: '0.75', granted_balance: '0.25', topped_up_balance: '0.50' },
     ] });
   } });
-  const missing = (await service.getAllQuotas()).deepseek;
+  const { deepseek: missing, gemini: managed } = await service.getAllQuotas();
   assert.equal(missing.summary, '未配置 API Key');
   assert.deepEqual(missing.balances, {});
+  assert.equal(managed.status, 'managed');
+  assert.equal(managed.statusText, 'Antigravity 托管');
+  assert.equal(managed.fiveHour, null);
+  assert.equal(managed.sevenDay, null);
+  assert.equal(managed.projectName, '默认工作区');
+  assert.deepEqual([managed.doneTasks, managed.activeTasks, managed.totalTasks], [0, 0, 0]);
   env.DEEPSEEK_API_KEY = 'env-key';
   const fromEnv = await service.getAllQuotas();
   assert.equal(fromEnv.deepseek.status, 'ok');
@@ -491,9 +497,12 @@ test('returns DeepSeek balances with isolated credentials and computes Gemini qu
   await service.getAllQuotas();
   assert.deepEqual(tokens, ['Bearer env-key', 'Bearer env-key']);
   const settings = { deepseekApiKey: 'bad-key', geminiQuotaNote: 'Local' };
-  store.startWorkflow({ title: 'Metrics', tasks: [{ title: 'Implement', assignee: 'codex' }] });
+  store.startWorkflow({ projectName: 'Pet Workflow', title: 'Metrics', tasks: [
+    { title: 'Implement', assignee: 'codex' }, { title: 'Review', assignee: 'gemini' },
+  ] });
   store.recordHandoff({ from: 'gemini', to: 'codex', summary: 'Implement' });
-  const state = store.updateTask({ taskId: 't-1', status: 'done' });
+  store.updateTask({ taskId: 't-1', status: 'done' });
+  const state = store.updateTask({ taskId: 't-2', status: 'in_progress' });
   const local = { label: 'Manual', value: '75%', remainingPercent: 75 };
   fs.writeFileSync(path.join(dir, 'gemini-quota.json'), JSON.stringify({ rows: [local] }));
   const quotas = await service.getAllQuotas({ settings, state });
@@ -505,11 +514,81 @@ test('returns DeepSeek balances with isolated credentials and computes Gemini qu
   assert.doesNotMatch(JSON.stringify(quotas), /bad-key|env-key/);
   assert.equal(quotas.gemini.label, 'Antigravity 主控');
   assert.equal(quotas.gemini.available, true);
-  assert.deepEqual(quotas.gemini.rows.slice(0, 4).map((row) => row.value), ['1 / 1', '0', 'coding', 'summon']);
+  assert.equal(quotas.gemini.status, 'managed');
+  assert.equal(quotas.gemini.projectName, 'Pet Workflow');
+  assert.deepEqual([quotas.gemini.doneTasks, quotas.gemini.activeTasks, quotas.gemini.totalTasks], [1, 1, 2]);
+  assert.deepEqual(quotas.gemini.rows.slice(0, 4).map((row) => row.value), ['1 / 2', '1', state.workflow.phase, 'summon']);
+});
+
+test('fetches Gemini 5h and 7d quotas via official agy CLI /usage and caches for three minutes', async (t) => {
+  const { dir, watcherOptions } = fixture(t);
+  let calls = 0;
+  let time = Date.now();
+  t.mock.method(Date, 'now', () => time);
+  const sample = JSON.stringify({
+    status: 'SUCCESS',
+    command: {
+      name: 'usage',
+      data: {
+        groups: [
+          {
+            name: 'Gemini Models',
+            buckets: [
+              { id: 'gemini-weekly', window: 'weekly', remaining_fraction: 0.48, reset_time: '2026-12-14T17:18:36Z' },
+              { id: 'gemini-5h', window: '5h', remaining_fraction: 0.81, reset_time: '2026-12-08T10:36:38Z' },
+            ],
+          },
+          {
+            name: 'Claude and GPT models',
+            buckets: [{ id: '3p-5h', window: '5h', remaining_fraction: 0, reset_time: '2026-12-08T07:33:46Z' }],
+          },
+        ],
+      },
+    },
+  });
+  const parsed = parseAgyUsageOutput(sample);
+  assert.equal(parsed.fiveHour.remainingPercent, 81);
+  assert.equal(parsed.sevenDay.remainingPercent, 48);
+  const service = new QuotaService({
+    dataDir: dir, ...watcherOptions, env: {}, agyCommand: 'agy-mock',
+    fetchImpl: () => assert.fail('Unexpected network request'),
+    execFileImpl: async (cmd, args, opts) => {
+      calls++;
+      assert.equal(cmd, 'agy-mock');
+      assert.deepEqual(args, ['-p', '/usage', '--output-format', 'json']);
+      assert.equal(opts.windowsHide, true);
+      return { stdout: sample, stderr: '' };
+    },
+  });
+  const first = (await service.getAllQuotas()).gemini;
+  assert.equal(first.status, 'ok');
+  assert.equal(first.statusText, 'Antigravity CLI (/usage)');
+  assert.equal(first.fiveHour.remainingPercent, 81);
+  assert.equal(first.fiveHour.resetsAt, '2026-12-08T10:36:38Z');
+  assert.equal(first.sevenDay.remainingPercent, 48);
+  assert.equal(first.sevenDay.resetsAt, '2026-12-14T17:18:36Z');
+  assert.equal(calls, 1);
+  time += 179999;
+  await service.getAllQuotas();
+  assert.equal(calls, 1);
+  time++;
+  await service.getAllQuotas();
+  assert.equal(calls, 2);
 });
 
 function post(url, endpoint, body = {}) {
   return fetch(url + endpoint, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+}
+
+function assertCliSessionsIgnored(state, projectIds) {
+  assert.deepEqual(state.visibleAgents, ['gemini']);
+  assert.deepEqual(state.projects.map(({ id }) => id).sort(), projectIds);
+  for (const id of ['codex', 'claude', 'deepseek']) {
+    assert.equal(state.agents[id].summoned, false);
+    assert.equal(state.agents[id].status, 'idle');
+    assert.equal(state.agents[id].justSummonedUntil, null);
+    assert.doesNotMatch(state.agents[id].activity, /正在处理本地会话/);
+  }
 }
 
 async function nextState(reader, predicate = () => true) {
@@ -563,13 +642,11 @@ test('serves the HUD and publishes protected project selection and window hints 
   options.store.ensureProject({ project: 'project-one', workspacePath: cwd });
   const aliasCwd = 'C:\\source\\Native App';
   options.store.ensureProject({ project: 'native-alias', workspacePath: aliasCwd });
-  const aliasLog = session(options.watcherOptions.claudeHome, 'projects', 'native/chat.jsonl');
-  fs.writeFileSync(aliasLog, JSON.stringify({ cwd: aliasCwd }) + '\n');
-  const log = session(options.watcherOptions.codexHome, 'sessions', 'project.jsonl');
-  fs.writeFileSync(log, JSON.stringify({ type: 'session_meta', payload: { cwd } }) + '\n');
-  const discoveredLog = session(options.watcherOptions.deepseekHome, 'sessions', 'fresh.jsonl');
-  fs.writeFileSync(discoveredLog, JSON.stringify({ cwd: '/code/discovered' }) + '\n');
-  const overlay = await startServer({ ...options, dataDir: options.dir, port: 0, demoScale: 0.06, sessionPollMs: 60 });
+  const { codexHome, claudeHome, deepseekHome } = options.watcherOptions;
+  session(claudeHome, 'projects', 'external/chat.jsonl', { cwd: 'C:\\source\\External Claude' });
+  session(codexHome, 'sessions', 'project.jsonl', { type: 'session_meta', payload: { cwd } });
+  session(deepseekHome, 'sessions', 'fresh.jsonl', { cwd: '/code/external-deepseek' });
+  const overlay = await startServer({ ...options, dataDir: options.dir, port: 0, demoScale: 0.06 });
   t.after(overlay.close);
   const { url } = overlay;
   for (const method of ['GET', 'HEAD']) {
@@ -582,8 +659,7 @@ test('serves the HUD and publishes protected project selection and window hints 
   const startup = await nextState(reader);
   assert.equal(startup.activeProjectId, 'default');
   assert.equal(startup.projects.find(({ id }) => id === 'project-one').workspacePath, cwd);
-  assert.equal(startup.projects.find(({ id }) => id === 'discovered').workspacePath, '/code/discovered');
-  assert.equal(startup.projects.some(({ id }) => id === 'native-app'), false);
+  assertCliSessionsIgnored(startup, ['default', 'native-alias', 'project-one']);
 
   const hostile = await fetch(url + '/api/project/select', { method: 'POST', headers: { Origin: 'https://example.com' } });
   assert.equal(hostile.status, 403);
@@ -597,8 +673,7 @@ test('serves the HUD and publishes protected project selection and window hints 
   });
   assert.deepEqual(await hint.json(), { ok: true, matched: true, changed: true, activeProjectId: 'project-one' });
   const inProject = await nextState(reader, (state) => state.activeProjectId === 'project-one');
-  assert.equal(inProject.agents.codex.status, 'writing');
-  assert.equal(inProject.agents.claude.status, 'idle');
+  assertCliSessionsIgnored(inProject, ['default', 'native-alias', 'project-one']);
 
   const selected = await (await post(url, '/api/project/select', { projectId: 'default', autoFollow: false })).json();
   assert.equal(selected.state.autoFollowProject, false);
@@ -634,10 +709,11 @@ test('serves the HUD and publishes protected project selection and window hints 
   await post(url, '/api/project/select', { autoFollow: true });
   const premature = await (await post(url, '/api/project/window-hint', { windowTitle: 'Late Workspace - Antigravity' })).json();
   assert.equal(premature.matched, false);
-  const lateLog = session(options.watcherOptions.codexHome, 'sessions', 'late.jsonl');
-  fs.writeFileSync(lateLog, JSON.stringify({ type: 'session_meta', payload: { cwd: '/code/Late Workspace' } }) + '\n');
+  options.store.ensureProject({ workspacePath: '/code/Late Workspace' });
+  const lateHint = await (await post(url, '/api/project/window-hint', { windowTitle: 'Late Workspace - Antigravity' })).json();
+  assert.equal(lateHint.matched, true);
   const autoSelected = await nextState(reader, (state) => state.activeProjectId === 'late-workspace');
-  assert.equal(autoSelected.agents.codex.status, 'writing');
+  assertCliSessionsIgnored(autoSelected, ['default', 'late-workspace', 'native-alias', 'project-one']);
   await reader.return();
 });
 
@@ -693,9 +769,20 @@ test('serves protected settings, summons and quota refresh with redacted snapsho
   assert.equal(update.settings.hasDeepseekApiKey, true);
   assert.equal(JSON.stringify(update).includes('http-test-key'), false);
   assert.equal((await post(url, '/api/settings', { autoDismissSec: -1 })).status, 400);
+  const resetsAt = '2026-12-12T00:00:00.000Z';
+  fs.writeFileSync(path.join(options.dir, 'gemini-quota.json'), JSON.stringify({
+    fiveHour: { usedPercent: 12.5, resetsAt }, sevenDay: { remainingPercent: 104 },
+    planType: 'pro', model: 'gemini', statusText: '本地记录',
+  }));
   const quotas = await (await fetch(url + '/api/quotas')).json();
   assert.equal(quotas.deepseek.balances.find((item) => item.currency === 'USD')?.total, '6.00');
   assert.equal(quotas.gemini.note, 'Local');
+  assert.equal(quotas.gemini.status, 'ok');
+  assert.equal(quotas.gemini.statusText, '本地记录');
+  assert.equal(quotas.gemini.planType, 'pro');
+  assert.equal(quotas.gemini.model, 'gemini');
+  assert.deepEqual(quotas.gemini.fiveHour, { usedPercent: 12.5, remainingPercent: 87.5, resetsAt });
+  assert.deepEqual(quotas.gemini.sevenDay, { usedPercent: 0, remainingPercent: 100, resetsAt: null });
   const refreshed = await (await post(url, '/api/quotas/refresh')).json();
   assert.equal(refreshed.ok, true);
   assert.deepEqual(refreshed.quotas, refreshed.state.quotas);
@@ -723,7 +810,7 @@ test('serves settings, quotas and summon actions and broadcasts changes and life
   const options = fixture(t);
   let requests = 0;
   const overlay = await startServer({ ...options, dataDir: options.dir, port: 0, statePollMs: 15000,
-    quotaOptions: { env: {}, fetchImpl: async (url, request) => {
+    quotaOptions: { env: {}, agyCommand: null, fetchImpl: async (url, request) => {
       assert.equal(url, 'https://api.deepseek.com/user/balance');
       assert.equal(request.headers.Authorization, 'Bearer settings-test-key');
       requests++;
@@ -777,11 +864,11 @@ test('serves settings, quotas and summon actions and broadcasts changes and life
   await events.return();
 });
 
-test('streams current state, external changes, log activity, demo progress and reset over SSE', { timeout: 7000 }, async (t) => {
+test('streams workflow and Codex quota changes over SSE while ignoring standalone CLI activity', { timeout: 7000 }, async (t) => {
   const options = fixture(t);
   options.settingsStore.update({ autoDismissSec: 1 });
   const overlay = await startServer({
-    ...options, dataDir: options.dir, port: 0, demoScale: 0.025, sessionPollMs: 35, statePollMs: 10000,
+    ...options, dataDir: options.dir, port: 0, demoScale: 0.025, statePollMs: 10000,
   });
   const connection = new AbortController();
   t.after(async () => { connection.abort(); await overlay.close(); });
@@ -789,12 +876,16 @@ test('streams current state, external changes, log activity, demo progress and r
   assert.match(sse.headers.get('content-type'), /text\/event-stream/);
   const events = stateEvents(sse.body);
   assert.equal((await nextState(events)).workflow.phase, 'idle');
-  const file = session(options.watcherOptions.codexHome, 'sessions', 'active.jsonl');
-  const passive = await nextState(events, (state) => state.agents.codex.source === 'session-watcher');
-  assert.equal(passive.agents.codex.status, 'writing');
-  assert.deepEqual(passive.visibleAgents, ['gemini', 'codex']);
-  fs.unlinkSync(file);
-  await nextState(events, (state) => state.agents.codex.status === 'idle');
+  const { codexHome, claudeHome } = options.watcherOptions;
+  session(codexHome, 'sessions', 'active.jsonl',
+    { type: 'session_meta', payload: { cwd: '/code/unrelated-codex' } },
+    { payload: { type: 'token_count', rate_limits: { primary: { used_percent: 14 } } } });
+  session(claudeHome, 'projects', 'external/active.jsonl', { cwd: '/code/unrelated-claude' });
+  const refreshed = await (await post(overlay.url, '/api/quotas/refresh')).json();
+  assert.equal(refreshed.quotas.codex.fiveHour.remainingPercent, 86);
+  assertCliSessionsIgnored(refreshed.state, ['default']);
+  const quotaUpdate = await nextState(events, (state) => state.quotas.codex.status === 'ok');
+  assertCliSessionsIgnored(quotaUpdate, ['default']);
   options.store.recordHandoff({ from: 'gemini', to: 'codex', summary: 'External write', durationMs: 350 });
   await nextState(events, (state) => state.activeHandoff?.summary === 'External write');
   await nextState(events, (state) => state.handoffs.length === 1 && state.activeHandoff === null);
@@ -811,7 +902,7 @@ test('streams current state, external changes, log activity, demo progress and r
   assert.ok(AGENTS.every((id) => final.agents[id].status === 'proud'));
   assert.deepEqual(final.visibleAgents, AGENTS);
   const expired = await nextState(events, (state) => state.workflow.phase === 'done' && state.visibleAgents.length === 1);
-  assert.deepEqual(expired.visibleAgents, ['gemini']);
+  assertCliSessionsIgnored(expired, ['default']);
   assert.equal(expired.agents.deepseek.autoDismissAt, null);
   await post(overlay.url, '/api/demo/start');
   const stopped = await (await post(overlay.url, '/api/demo/stop')).json();
@@ -871,12 +962,31 @@ test('calls all ten MCP tools and scopes workflows and demos with and without a 
   assert.equal((await call('workflow_get_state')).tasks.length, 0);
 
   const workspacePath = 'C:\\src\\Tool Project';
+  const readOverlay = async () => (await fetch(overlay.url + '/api/state')).json();
   await call('workflow_select_project', { projectId: 'default', autoFollow: false });
   await call('workflow_start', { workspacePath, title: 'Scoped', tasks: [{ title: 'Build', assignee: 'codex' }] });
+  assertCliSessionsIgnored(await readOverlay(), ['default', 'tool-project']);
+  await call('workflow_select_project', { projectId: 'tool-project' });
+  const planned = await readOverlay();
+  assert.equal(planned.agents.gemini.status, 'planning');
+  assert.equal(planned.quotas.gemini.projectName, 'Tool Project');
+  assertCliSessionsIgnored(planned, ['default', 'tool-project']);
   await call('workflow_update_task', { project: 'tool-project', taskId: 't-1', status: 'in_progress' });
-  await call('workflow_set_agent', { workspacePath, agentId: 'claude', status: 'drawing' });
-  await call('workflow_handoff', { project: 'tool-project', from: 'gemini', to: 'codex', summary: 'Scope' });
-  await call('workflow_summon', { workspacePath, action: 'summon_all' });
+  const dispatched = await readOverlay();
+  assert.deepEqual(dispatched.visibleAgents, ['gemini', 'codex']);
+  assert.equal(dispatched.agents.codex.status, 'writing');
+  await call('workflow_handoff', { project: 'tool-project', from: 'codex', to: 'claude', summary: 'Design UI' });
+  const handedOff = await readOverlay();
+  assert.equal(handedOff.agents.claude.summoned, true);
+  assert.equal(handedOff.agents.claude.activity, '接收成果：Design UI');
+  await call('workflow_set_agent', { workspacePath, agentId: 'claude', status: 'reviewing', activity: 'Review UI' });
+  assert.equal((await readOverlay()).agents.claude.status, 'reviewing');
+  await call('workflow_summon', { workspacePath, action: 'summon', agentId: 'deepseek', status: 'thinking', pinned: true });
+  const summonedOverlay = await readOverlay();
+  assert.deepEqual(summonedOverlay.visibleAgents, AGENTS);
+  assert.equal(summonedOverlay.agents.deepseek.status, 'thinking');
+  assert.equal(summonedOverlay.agents.deepseek.pinnedSummon, true);
+  await call('workflow_select_project', { projectId: 'default' });
   assert.equal((await call('workflow_finish', { project: 'tool-project' })).workflow.phase, 'done');
   const read = await call('workflow_get_state', { workspacePath, includeAllProjects: true });
   assert.equal(read.workflow.title, 'Scoped');
