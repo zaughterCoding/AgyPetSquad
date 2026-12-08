@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AgyPetSquad HUD</title>
+  <link rel="stylesheet" href="/hud.css">
+</head>
+<body>
+  <div class="hud" id="hud" data-agent="gemini" data-mode="hover">
+    <div class="hud-glow" aria-hidden="true"></div>
+
+    <header class="bar">
+      <div class="bar-row">
+        <nav class="tabs" id="tabs" role="tablist" aria-label="HUD 视图">
+          <button class="tab" role="tab" data-mode="overview" title="额度与进度总览">总览</button>
+          <button class="tab" role="tab" data-mode="checklist" title="完整项目清单">清单</button>
+          <button class="tab" role="tab" data-mode="settings" title="尺寸、搭档、密钥与试玩台">设置与试玩</button>
+          <span class="tab-ink" id="tabInk" aria-hidden="true"></span>
+        </nav>
+        <div class="bar-actions">
+          <span class="conn" id="conn" title="连接状态"><i></i><span id="connText">连接中</span></span>
+          <button class="pill-btn" id="btnArrange" title="把散落在桌面各处的桌宠，整齐排回氖基米身边">
+            <svg viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="2" width="5" height="5" rx="1.2" /><rect x="9" y="2" width="5" height="5" rx="1.2" /><rect x="2" y="9" width="5" height="5" rx="1.2" /><rect x="9" y="9" width="5" height="5" rx="1.2" /></svg>
+            <span>排好队</span>
+          </button>
+          <button class="icon-btn" id="btnWinPin" title="全队始终全局置顶">
+            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.8l1.8 3.7 4 .6-2.9 2.8.7 4L8 11l-3.6 1.9.7-4L2.2 6.1l4-.6z" /></svg>
+          </button>
+          <button class="icon-btn" id="btnRefresh" title="刷新额度">
+            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M13.2 6.2A5.4 5.4 0 1 0 13.4 10" /><path d="M13.6 2.6v3.8H9.8" /></svg>
+          </button>
+          <button class="icon-btn" id="btnPin" title="钉住 HUD（移开鼠标也不关闭）">
+            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 14.5V10" /><path d="M4.2 10h7.6L10.4 7V3h1.1V1.6H4.5V3h1.1v4z" /></svg>
+          </button>
+          <button class="icon-btn close" id="btnClose" title="关闭 HUD (Esc)">
+            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" /></svg>
+          </button>
+        </div>
+      </div>
+      <div class="projects" id="projects" aria-label="项目切换"></div>
+    </header>
+
+    <section class="compact" id="compact" hidden>
+      <header class="compact-head">
+        <img id="compactAvatar" alt="">
+        <b id="compactName"></b>
+        <span class="badge mute" id="compactStatus"></span>
+        <button class="icon-btn compact-refresh" id="compactRefresh" type="button" aria-label="刷新额度" title="刷新额度"><span aria-hidden="true">↻</span></button>
+      </header>
+      <div id="compactQuotas"></div>
+      <nav class="context-menu" id="contextMenu" aria-label="桌宠操作" hidden>
+        <button class="proj" id="menuProject" data-panel="checklist" hidden>
+          <i class="pdot" id="menuProjectDot" aria-hidden="true"></i><span class="pname" id="menuProjectName"></span><span class="pcount" id="menuProjectProgress"></span>
+        </button>
+        <div class="menu-group">
+          <button data-panel="checklist"><span aria-hidden="true">📋</span>任务清单与进度</button>
+          <button data-panel="overview"><span aria-hidden="true">📊</span>完整总览与额度</button>
+          <button data-panel="settings"><span aria-hidden="true">⚙</span>偏好与尺寸设置</button>
+        </div>
+        <div class="menu-group">
+          <button data-action="demo"><span id="menuDemoIcon" aria-hidden="true">▶</span><span id="menuDemoLabel">演示协作</span></button>
+          <button data-action="summon"><span id="menuSummonIcon" aria-hidden="true">✦</span><span id="menuSummonLabel">召唤全员集合</span></button>
+          <button data-action="dismiss" id="menuDismiss" hidden><span aria-hidden="true">↩</span>让 TA 先退下</button>
+          <button data-action="arrange"><span aria-hidden="true">⊞</span>整理排好队</button>
+        </div>
+        <div class="menu-group">
+          <button data-action="pin" id="menuPin" aria-pressed="false"><span aria-hidden="true">📌</span>全局置顶 <span class="menu-toggle" aria-hidden="true"></span></button>
+          <button data-action="hide"><span aria-hidden="true">👁</span>暂时隐藏桌宠</button>
+        </div>
+      </nav>
+    </section>
+
+    <main class="views">
+      <section class="view view-overview" id="viewOverview" data-view="overview">
+        <div class="col col-left scroll" id="ovLeft"></div>
+        <div class="col col-right scroll" id="ovRight"></div>
+      </section>
+
+      <section class="view view-checklist" id="viewChecklist" data-view="checklist"></section>
+
+      <section class="view view-settings" id="viewSettings" data-view="settings">
+        <nav class="subtabs" id="subtabs">
+          <button class="subtab" data-stab="look">尺寸与搭档</button>
+          <button class="subtab" data-stab="behave">行为与密钥</button>
+          <button class="subtab" data-stab="play">试玩台</button>
+        </nav>
+
+        <div class="spanes scroll">
+          <!-- 尺寸与搭档 -->
+          <div class="spane" data-spane="look">
+            <section class="sec">
+              <div class="sec-head"><h3>尺寸调节</h3><span class="readout" id="scaleReadout">203px · 145%</span></div>
+              <div class="presets" id="scalePresets">
+                <button data-scale="0.9"><b>小</b><small>0.9x</small></button>
+                <button data-scale="1.45"><b>中</b><small>1.45x 推荐</small></button>
+                <button data-scale="1.85"><b>大</b><small>1.85x</small></button>
+                <button data-scale="2.25"><b>超大</b><small>2.25x</small></button>
+                <button data-scale="2.6"><b>巨型</b><small>2.6x</small></button>
+              </div>
+              <div class="slider-row">
+                <span class="slider-cap">0.70x</span>
+                <input type="range" id="scaleSlider" min="0.7" max="2.6" step="0.05" value="1.45" aria-label="桌宠缩放">
+                <span class="slider-cap">2.60x</span>
+              </div>
+            </section>
+
+            <section class="sec">
+              <div class="sec-head"><h3>显示的 AI 搭档</h3><span class="hint">点卡片开关</span></div>
+              <div class="agent-cards" id="agentCards"></div>
+            </section>
+          </div>
+
+          <!-- 行为与密钥 -->
+          <div class="spane" data-spane="behave">
+            <section class="sec">
+              <div class="sec-head"><h3>出场模式与退场时间</h3></div>
+              <div class="seg" id="modeSeg">
+                <button data-companion="summon"><b>派活召唤</b><small>有活才出场</small></button>
+                <button data-companion="always"><b>全员常驻</b><small>一直陪着你</small></button>
+              </div>
+              <div class="field-row">
+                <label for="dismissInput">自动退场</label>
+                <div class="stepper">
+                  <button data-step="-5" aria-label="减少">−</button>
+                  <input type="number" id="dismissInput" min="0" max="86400" step="1" inputmode="numeric">
+                  <button data-step="5" aria-label="增加">+</button>
+                </div>
+                <span class="hint">秒 · <code>0</code> = 一直留到手动退下</span>
+              </div>
+            </section>
+
+            <section class="sec">
+              <div class="sec-head"><h3>互动与窗口行为</h3></div>
+              <label class="switch-row">
+                <input type="checkbox" id="ambientToggle">
+                <span class="switch" aria-hidden="true"></span>
+                <span>✨ 日常自动换动作、完成庆祝与偶尔吐槽</span>
+              </label>
+              <div class="field-row">
+                <span class="field-label">始终全局置顶</span>
+                <button class="chip-btn" id="windowPinBtn">关闭 · 贴附 Antigravity</button>
+              </div>
+            </section>
+
+            <section class="sec">
+              <div class="sec-head"><h3>DeepSeek Key</h3><span class="hint" id="keyHint">未配置</span></div>
+              <div class="field-row tight">
+                <input type="password" id="keyInput" class="text-input" placeholder="sk-…（仅保存在本地）" autocomplete="off" spellcheck="false">
+                <button class="btn primary" id="keySave">保存</button>
+                <button class="btn ghost" id="keyClear">清除</button>
+              </div>
+            </section>
+
+            <section class="sec">
+              <div class="sec-head"><h3>Gemini 额度备注</h3><span class="hint">显示在氖基米卡片</span></div>
+              <div class="field-row tight">
+                <input type="text" id="noteInput" class="text-input" maxlength="200" placeholder="例如：Ultra 套餐 · 每日重置" spellcheck="false">
+                <button class="btn" id="noteSave">保存</button>
+              </div>
+            </section>
+          </div>
+
+          <!-- 试玩台 -->
+          <div class="spane" data-spane="play">
+            <section class="sec">
+              <div class="sec-head"><h3>召唤与动作试玩台</h3></div>
+              <div class="play-grid">
+                <button class="btn hero" data-play="demo">▶ 4-AI 召唤全流程演示</button>
+                <button class="btn" data-play="rally">✨ 全员集合</button>
+                <button class="btn" data-play="solo">🐱 只留氖基米</button>
+                <button class="btn" data-play="arrange" title="把散落的桌宠整齐排回氖基米身边">⊞ 排好队</button>
+                <button class="btn ghost danger" data-play="reset">↺ 重置</button>
+              </div>
+            </section>
+            <section class="sec">
+              <div class="sec-head"><h3>交接演示</h3><span class="hint">看光束飞过去</span></div>
+              <div class="handoff-grid" id="handoffGrid"></div>
+            </section>
+            <section class="sec">
+              <div class="sec-head"><h3>单个搭档动作</h3></div>
+              <div class="pose-agents" id="poseAgents"></div>
+              <div class="pose-grid" id="poseGrid"></div>
+            </section>
+          </div>
+        </div>
+
+        <footer class="credit">
+          角色立绘来自 <b>lokicorvus/crosspet</b> · CC BY-NC-SA 4.0
+        </footer>
+      </section>
+    </main>
+
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  </div>
+  <script src="/hud.js"></script>
+</body>
+</html>

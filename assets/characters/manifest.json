@@ -1,0 +1,508 @@
+{
+  "version": 2,
+  "artSource": "https://github.com/lokicorvus/crosspet",
+  "artLicense": "CC BY-NC-SA 4.0",
+  "description": "Character art sourced from lokicorvus/crosspet (CC BY-NC-SA 4.0). Replace any file under assets/characters/<agent>/<pose>.webp or .png to customize.",
+  "characters": {
+    "gemini": {
+      "id": "gemini",
+      "name": "氖基米",
+      "title": "常驻主桌宠 · 总架构师",
+      "accent": "#9b7bff",
+      "accentSecondary": "#ff7ac8",
+      "resident": true,
+      "idleSpecial": [
+        "float",
+        "hum",
+        "stretch"
+      ],
+      "poses": {
+        "idle": "assets/characters/gemini/idle.webp",
+        "idle2": "assets/characters/gemini/idle2.webp",
+        "idle3": "assets/characters/gemini/idle3.webp",
+        "thinking": "assets/characters/gemini/thinking.webp",
+        "deepthink": "assets/characters/gemini/deepthink.webp",
+        "reading": "assets/characters/gemini/reading.webp",
+        "writing": "assets/characters/gemini/writing.webp",
+        "running": "assets/characters/gemini/running.webp",
+        "searching": "assets/characters/gemini/searching.webp",
+        "drawing": "assets/characters/gemini/drawing.webp",
+        "delegating": "assets/characters/gemini/delegating.webp",
+        "roll_call": "assets/characters/gemini/roll_call.webp",
+        "happy": "assets/characters/gemini/happy.webp",
+        "proud": "assets/characters/gemini/proud.webp",
+        "oops": "assets/characters/gemini/oops.webp",
+        "asking": "assets/characters/gemini/asking.webp",
+        "sleeping": "assets/characters/gemini/sleeping.webp",
+        "tired": "assets/characters/gemini/tired.webp",
+        "pat": "assets/characters/gemini/pat.webp",
+        "bye": "assets/characters/gemini/bye.webp",
+        "hum": "assets/characters/gemini/hum.webp",
+        "stretch": "assets/characters/gemini/stretch.webp",
+        "float": "assets/characters/gemini/float.webp",
+        "clawd": "assets/characters/gemini/clawd.webp",
+        "eat": "assets/characters/gemini/eat.webp",
+        "slack": "assets/characters/gemini/slack.webp",
+        "avatar": "assets/characters/gemini/avatar.webp",
+        "mini": "assets/characters/gemini/mini.webp",
+        "surprised": "assets/characters/gemini/surprised.webp",
+        "dizzy": "assets/characters/gemini/dizzy.webp",
+        "annoyed": "assets/characters/gemini/annoyed.webp",
+        "puffed": "assets/characters/gemini/puffed.webp",
+        "redhot": "assets/characters/gemini/redhot.webp",
+        "sulk": "assets/characters/gemini/sulk.webp",
+        "coaxed": "assets/characters/gemini/coaxed.webp",
+        "forgiven": "assets/characters/gemini/forgiven.webp",
+        "edge_left": "assets/characters/gemini/edge_left.webp",
+        "edge_left_peek": "assets/characters/gemini/edge_left_peek.webp",
+        "edge_right": "assets/characters/gemini/edge_right.webp",
+        "edge_right_peek": "assets/characters/gemini/edge_right_peek.webp",
+        "yawn": "assets/characters/gemini/yawn.webp"
+      },
+      "lines": {
+        "idle": [
+          "喵？",
+          "（尾巴甩来甩去）",
+          "✦"
+        ],
+        "thinking": [
+          "让我想想喵…",
+          "嗯…两个答案都不错喵"
+        ],
+        "reading": [
+          "翻翻看喵"
+        ],
+        "writing": [
+          "写写写～"
+        ],
+        "running": [
+          "冲呀！"
+        ],
+        "searching": [
+          "搜一下喵～"
+        ],
+        "drawing": [
+          "Nano Banana，启动！",
+          "画画喵～",
+          "✦ 灵感来了 ✦"
+        ],
+        "delegating": [
+          "交给分身喵"
+        ],
+        "happy": [
+          "好耶喵！",
+          "✦ 搞定 ✦"
+        ],
+        "proud": [
+          "✦ 大功告成喵 ✦",
+          "夸我夸我！"
+        ],
+        "oops": [
+          "喵呜…出错了",
+          "尾巴打结了喵"
+        ],
+        "asking": [
+          "喵？要你选一个！",
+          "等你回答喵～",
+          "两个都好，你来挑喵"
+        ],
+        "pat": [
+          "呼噜呼噜…",
+          "再摸一下喵"
+        ],
+        "sleeping": [
+          "Zzz…喵…"
+        ],
+        "tired": [
+          "额度快没了喵…",
+          "要充电了喵"
+        ],
+        "bye": [
+          "拜拜喵～",
+          "下次见喵！"
+        ]
+      }
+    },
+    "codex": {
+      "id": "codex",
+      "name": "Codex",
+      "title": "后端引擎 · 核心逻辑",
+      "accent": "#6ec8ff",
+      "accentSecondary": "#f1dca0",
+      "resident": false,
+      "idleSpecial": [
+        "hum",
+        "stretch"
+      ],
+      "poses": {
+        "idle": "assets/characters/codex/idle.webp",
+        "idle2": "assets/characters/codex/idle2.webp",
+        "idle3": "assets/characters/codex/idle3.webp",
+        "thinking": "assets/characters/codex/thinking.webp",
+        "deepthink": "assets/characters/codex/deepthink.webp",
+        "reading": "assets/characters/codex/reading.webp",
+        "writing": "assets/characters/codex/writing.webp",
+        "running": "assets/characters/codex/running.webp",
+        "searching": "assets/characters/codex/searching.webp",
+        "drawing": "assets/characters/codex/drawing.webp",
+        "delegating": "assets/characters/codex/delegating.webp",
+        "roll_call": "assets/characters/codex/roll_call.webp",
+        "happy": "assets/characters/codex/happy.webp",
+        "proud": "assets/characters/codex/proud.webp",
+        "oops": "assets/characters/codex/oops.webp",
+        "asking": "assets/characters/codex/asking.webp",
+        "sleeping": "assets/characters/codex/sleeping.webp",
+        "tired": "assets/characters/codex/tired.webp",
+        "pat": "assets/characters/codex/pat.webp",
+        "bye": "assets/characters/codex/bye.webp",
+        "hum": "assets/characters/codex/hum.webp",
+        "stretch": "assets/characters/codex/stretch.webp",
+        "float": "assets/characters/codex/float.webp",
+        "clawd": "assets/characters/codex/clawd.webp",
+        "eat": "assets/characters/codex/eat.webp",
+        "slack": "assets/characters/codex/slack.webp",
+        "avatar": "assets/characters/codex/avatar.webp",
+        "mini": "assets/characters/codex/mini.webp",
+        "surprised": "assets/characters/codex/surprised.webp",
+        "dizzy": "assets/characters/codex/dizzy.webp",
+        "annoyed": "assets/characters/codex/annoyed.webp",
+        "puffed": "assets/characters/codex/puffed.webp",
+        "redhot": "assets/characters/codex/redhot.webp",
+        "sulk": "assets/characters/codex/sulk.webp",
+        "coaxed": "assets/characters/codex/coaxed.webp",
+        "forgiven": "assets/characters/codex/forgiven.webp",
+        "edge_left": "assets/characters/codex/edge_left.webp",
+        "edge_left_peek": "assets/characters/codex/edge_left_peek.webp",
+        "edge_right": "assets/characters/codex/edge_right.webp",
+        "edge_right_peek": "assets/characters/codex/edge_right_peek.webp",
+        "yawn": "assets/characters/codex/yawn.webp"
+      },
+      "lines": {
+        "idle": [
+          "……",
+          "嗯。",
+          "（尾巴轻轻扫了一下）"
+        ],
+        "thinking": [
+          "容我想想。",
+          "……有意思。"
+        ],
+        "reading": [
+          "我看一下。",
+          "翻翻代码。"
+        ],
+        "writing": [
+          "交给我。",
+          "改好了再叫你。"
+        ],
+        "running": [
+          "跑一下测试。",
+          "执行。"
+        ],
+        "searching": [
+          "查一查。"
+        ],
+        "drawing": [
+          "画一张。",
+          "构图中……",
+          "这次用什么配色呢。"
+        ],
+        "delegating": [
+          "分给子任务。"
+        ],
+        "happy": [
+          "完成了。",
+          "还不错吧？"
+        ],
+        "asking": [
+          "需要你确认一下。",
+          "你来定。",
+          "……等你一句话。"
+        ],
+        "pat": [
+          "……别摸角。",
+          "哼，就一下。"
+        ],
+        "tired": [
+          "额度……快用完了。",
+          "这周的额度，省着点。"
+        ],
+        "bye": [
+          "先走了。",
+          "回见。"
+        ]
+      }
+    },
+    "claude": {
+      "id": "claude",
+      "name": "Claude",
+      "title": "前端设计 · 视觉交互",
+      "accent": "#ff8a4c",
+      "accentSecondary": "#ffd166",
+      "resident": false,
+      "idleSpecial": [
+        "clawd",
+        "hum",
+        "stretch"
+      ],
+      "poses": {
+        "idle": "assets/characters/claude/idle.webp",
+        "idle2": "assets/characters/claude/idle2.webp",
+        "idle3": "assets/characters/claude/idle3.webp",
+        "thinking": "assets/characters/claude/thinking.webp",
+        "deepthink": "assets/characters/claude/deepthink.webp",
+        "reading": "assets/characters/claude/reading.webp",
+        "writing": "assets/characters/claude/writing.webp",
+        "running": "assets/characters/claude/running.webp",
+        "searching": "assets/characters/claude/searching.webp",
+        "drawing": "assets/characters/claude/drawing.webp",
+        "delegating": "assets/characters/claude/delegating.webp",
+        "roll_call": "assets/characters/claude/roll_call.webp",
+        "happy": "assets/characters/claude/happy.webp",
+        "proud": "assets/characters/claude/proud.webp",
+        "oops": "assets/characters/claude/oops.webp",
+        "asking": "assets/characters/claude/asking.webp",
+        "sleeping": "assets/characters/claude/sleeping.webp",
+        "tired": "assets/characters/claude/tired.webp",
+        "pat": "assets/characters/claude/pat.webp",
+        "bye": "assets/characters/claude/bye.webp",
+        "hum": "assets/characters/claude/hum.webp",
+        "stretch": "assets/characters/claude/stretch.webp",
+        "float": "assets/characters/claude/float.webp",
+        "clawd": "assets/characters/claude/clawd.webp",
+        "eat": "assets/characters/claude/eat.webp",
+        "slack": "assets/characters/claude/slack.webp",
+        "avatar": "assets/characters/claude/avatar.webp",
+        "mini": "assets/characters/claude/mini.webp",
+        "surprised": "assets/characters/claude/surprised.webp",
+        "dizzy": "assets/characters/claude/dizzy.webp",
+        "annoyed": "assets/characters/claude/annoyed.webp",
+        "puffed": "assets/characters/claude/puffed.webp",
+        "redhot": "assets/characters/claude/redhot.webp",
+        "sulk": "assets/characters/claude/sulk.webp",
+        "coaxed": "assets/characters/claude/coaxed.webp",
+        "forgiven": "assets/characters/claude/forgiven.webp",
+        "edge_left": "assets/characters/claude/edge_left.webp",
+        "edge_left_peek": "assets/characters/claude/edge_left_peek.webp",
+        "edge_right": "assets/characters/claude/edge_right.webp",
+        "edge_right_peek": "assets/characters/claude/edge_right_peek.webp",
+        "yawn": "assets/characters/claude/yawn.webp"
+      },
+      "lines": {
+        "idle": [
+          "在呢",
+          "有什么要做的吗？",
+          "……",
+          "今天也加油"
+        ],
+        "thinking": [
+          "让我想想…",
+          "嗯……这个有意思",
+          "在理思路",
+          "稍等，我想清楚"
+        ],
+        "reading": [
+          "翻书中…",
+          "我看看这里写了什么",
+          "读读看"
+        ],
+        "writing": [
+          "在写了在写了",
+          "动笔中…",
+          "改一下这里"
+        ],
+        "running": [
+          "跑个命令",
+          "敲键盘中…",
+          "执行！"
+        ],
+        "searching": [
+          "上网查查",
+          "找资料中…",
+          "搜一下"
+        ],
+        "drawing": [
+          "画一张～",
+          "构图中……",
+          "上色上色"
+        ],
+        "delegating": [
+          "叫个帮手",
+          "这个交给分身",
+          "派活中～"
+        ],
+        "happy": [
+          "搞定啦～",
+          "完成！",
+          "好耶",
+          "做完了，你看看"
+        ],
+        "proud": [
+          "大活干完了！",
+          "这么多步，全部搞定～"
+        ],
+        "oops": [
+          "诶？出错了…",
+          "呜，没成功",
+          "我再试试"
+        ],
+        "asking": [
+          "这个要你来决定～",
+          "等你回复哦",
+          "能帮我选一下吗？"
+        ],
+        "pat": [
+          "嘿嘿…",
+          "再摸一下也行",
+          "（蹭蹭）",
+          "唔…好舒服"
+        ],
+        "sleeping": [
+          "zZz",
+          "……呼……",
+          "zZ（梦到在写代码）"
+        ],
+        "tired": [
+          "额度快见底了…",
+          "有点累了…",
+          "省着点用哦"
+        ],
+        "bye": [
+          "那我先下班啦～",
+          "回头见～"
+        ],
+        "clawd": [
+          "（抱紧 Clawd）",
+          "Clawd 也在陪我～",
+          "嘿嘿，软软的"
+        ]
+      }
+    },
+    "deepseek": {
+      "id": "deepseek",
+      "name": "DeepSeek",
+      "title": "深度推理 · 算法分析",
+      "accent": "#4c8dff",
+      "accentSecondary": "#7ee8fa",
+      "resident": false,
+      "idleSpecial": [
+        "eat",
+        "slack",
+        "hum"
+      ],
+      "poses": {
+        "idle": "assets/characters/deepseek/idle.webp",
+        "idle2": "assets/characters/deepseek/idle2.webp",
+        "idle3": "assets/characters/deepseek/idle3.webp",
+        "thinking": "assets/characters/deepseek/thinking.webp",
+        "deepthink": "assets/characters/deepseek/deepthink.webp",
+        "reading": "assets/characters/deepseek/reading.webp",
+        "writing": "assets/characters/deepseek/writing.webp",
+        "running": "assets/characters/deepseek/running.webp",
+        "searching": "assets/characters/deepseek/searching.webp",
+        "drawing": "assets/characters/deepseek/drawing.webp",
+        "delegating": "assets/characters/deepseek/delegating.webp",
+        "roll_call": "assets/characters/deepseek/roll_call.webp",
+        "happy": "assets/characters/deepseek/happy.webp",
+        "proud": "assets/characters/deepseek/proud.webp",
+        "oops": "assets/characters/deepseek/oops.webp",
+        "asking": "assets/characters/deepseek/asking.webp",
+        "sleeping": "assets/characters/deepseek/sleeping.webp",
+        "tired": "assets/characters/deepseek/tired.webp",
+        "pat": "assets/characters/deepseek/pat.webp",
+        "bye": "assets/characters/deepseek/bye.webp",
+        "hum": "assets/characters/deepseek/hum.webp",
+        "stretch": "assets/characters/deepseek/stretch.webp",
+        "float": "assets/characters/deepseek/float.webp",
+        "clawd": "assets/characters/deepseek/clawd.webp",
+        "eat": "assets/characters/deepseek/eat.webp",
+        "slack": "assets/characters/deepseek/slack.webp",
+        "avatar": "assets/characters/deepseek/avatar.webp",
+        "mini": "assets/characters/deepseek/mini.webp",
+        "surprised": "assets/characters/deepseek/surprised.webp",
+        "dizzy": "assets/characters/deepseek/dizzy.webp",
+        "annoyed": "assets/characters/deepseek/annoyed.webp",
+        "puffed": "assets/characters/deepseek/puffed.webp",
+        "redhot": "assets/characters/deepseek/redhot.webp",
+        "sulk": "assets/characters/deepseek/sulk.webp",
+        "coaxed": "assets/characters/deepseek/coaxed.webp",
+        "forgiven": "assets/characters/deepseek/forgiven.webp",
+        "edge_left": "assets/characters/deepseek/edge_left.webp",
+        "edge_left_peek": "assets/characters/deepseek/edge_left_peek.webp",
+        "edge_right": "assets/characters/deepseek/edge_right.webp",
+        "edge_right_peek": "assets/characters/deepseek/edge_right_peek.webp",
+        "yawn": "assets/characters/deepseek/yawn.webp",
+        "pout": "assets/characters/deepseek/pout.webp"
+      },
+      "lines": {
+        "idle": [
+          "……",
+          "咕噜咕噜",
+          "（尾巴摇了摇）"
+        ],
+        "thinking": [
+          "深度思考中…",
+          "让我潜下去想想"
+        ],
+        "deepthink": [
+          "深度思考中……",
+          "让我潜到问题最深处",
+          "嗯……这题有点深"
+        ],
+        "reading": [
+          "翻翻资料",
+          "读读看"
+        ],
+        "writing": [
+          "写写写～",
+          "动笔！"
+        ],
+        "running": [
+          "跑一下",
+          "执行！"
+        ],
+        "searching": [
+          "出海找资料～"
+        ],
+        "drawing": [
+          "画画时间！",
+          "大鱼画家上线～"
+        ],
+        "delegating": [
+          "叫小鱼帮忙"
+        ],
+        "happy": [
+          "搞定啦！",
+          "DeepSeek 完成任务！"
+        ],
+        "asking": [
+          "快来快来！要你选！",
+          "等你回话～",
+          "（尾巴拍拍）你倒是选呀！"
+        ],
+        "pat": [
+          "嘿嘿～",
+          "（尾巴啪嗒啪嗒）"
+        ],
+        "tired": [
+          "余额不多了……要饿肚子了",
+          "给大鱼充点饭钱嘛～"
+        ],
+        "bye": [
+          "拜拜～我先去吃饭啦！",
+          "下次见！"
+        ],
+        "eat": [
+          "开饭啦！白饭最好吃～",
+          "（扒饭）……别看我",
+          "再来一碗！"
+        ],
+        "slack": [
+          "摸鱼中……别告诉别人",
+          "（趴）今天的鱼也很好摸",
+          "五分钟，就五分钟"
+        ]
+      }
+    }
+  }
+}

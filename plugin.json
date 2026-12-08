@@ -1,0 +1,12 @@
+{
+  "name": "agy-pet-squad",
+  "displayName": "AgyPetSquad",
+  "version": "0.2.0",
+  "description": "Antigravity multi-AI desktop pet squad: Gemini stays resident as lead companion and summons Codex, Claude, and DeepSeek on dispatch, with dual hover wings for live quotas and task progress.",
+  "logo": "assets/logo.png",
+  "suggestedPrompts": [
+    "启动 4-AI 召唤协作演示，看看氖基米召唤 Codex、Claude 和 DeepSeek 干活",
+    "查看 AgyPetSquad 当前完整任务清单和交接进度",
+    "在 AgyPetSquad 中集合所有启用的 AI 搭档"
+  ]
+}

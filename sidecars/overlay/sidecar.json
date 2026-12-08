@@ -1,0 +1,7 @@
+{
+  "description": "AgyPetSquad floating companion overlay for Gemini, Codex, Claude, and DeepSeek.",
+  "display_name": "AgyPetSquad Overlay",
+  "command": "node",
+  "args": ["main.mjs"],
+  "restart_policy": "always"
+}

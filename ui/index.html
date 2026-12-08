@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AgyPetSquad</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <!-- Browser preview only: dark studio chrome around the simulated pet window -->
+  <aside class="studio" id="studio" hidden>
+    <div class="studio-brand">
+      <span class="studio-logo">✦</span>
+      <div>
+        <b>AgyPetSquad</b>
+        <small>V3 · 浏览器预览工作室</small>
+      </div>
+    </div>
+    <p class="studio-tip">
+      悬停桌宠 → 打开 HUD · 单击 → 摸头 · 双击 → 吐槽 · 右键 → 设置。<br>
+      虚线框 = 原生宠物窗口实际尺寸（<span id="studioSize">—</span>）。
+    </p>
+    <div class="studio-actions">
+      <button data-studio="overview">总览 HUD</button>
+      <button data-studio="checklist">清单 HUD</button>
+      <button data-studio="settings">设置 HUD</button>
+      <button data-studio="close">收起 HUD</button>
+    </div>
+  </aside>
+
+  <main class="root dock-right dock-bottom" id="root">
+    <div class="win-outline" aria-hidden="true"></div>
+
+    <section class="stage" id="stage">
+      <svg class="beam" id="beam" aria-hidden="true">
+        <defs>
+          <linearGradient id="beamGrad" gradientUnits="userSpaceOnUse">
+            <stop offset="0" id="beamFrom" stop-color="#9b7bff" />
+            <stop offset="1" id="beamTo" stop-color="#6ec8ff" />
+          </linearGradient>
+          <filter id="beamBlur" x="-20%" y="-50%" width="140%" height="200%"><feGaussianBlur stdDeviation="4" /></filter>
+        </defs>
+        <path id="beamGlow" class="beam-glow" />
+        <path id="beamPath" class="beam-path" />
+        <path id="beamDash" class="beam-dash" />
+        <g id="beamSparks"></g>
+      </svg>
+      <div class="lane" id="lane"></div>
+    </section>
+
+    <nav class="dock" id="dock" aria-label="快捷操作">
+      <span class="grip" id="grip" title="拖动整个小队">
+        <svg viewBox="0 0 8 14" aria-hidden="true"><circle cx="2" cy="2" r="1.1"/><circle cx="6" cy="2" r="1.1"/><circle cx="2" cy="7" r="1.1"/><circle cx="6" cy="7" r="1.1"/><circle cx="2" cy="12" r="1.1"/><circle cx="6" cy="12" r="1.1"/></svg>
+      </span>
+      <button class="proj-pill" id="btnProject" title="项目与清单" hidden>
+        <i class="pdot" id="projDot"></i><span class="proj-name" id="projName"></span><em id="projProg"></em>
+      </button>
+      <button class="dbtn" id="btnDemo" title="▶ 4-AI 召唤全流程演示">
+        <svg viewBox="0 0 16 16" class="i-play" aria-hidden="true"><path d="M5 3.5v9l7.5-4.5z"/></svg>
+        <svg viewBox="0 0 16 16" class="i-stop" aria-hidden="true"><rect x="4.5" y="4.5" width="7" height="7" rx="1.2"/></svg>
+      </button>
+      <button class="dbtn" id="btnRally" title="✦ 全员集合">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.8l1.3 3.9 3.9 1.3-3.9 1.3L8 12.2 6.7 8.3 2.8 7l3.9-1.3z"/><path d="M13 10.5l.5 1.5 1.5.5-1.5.5-.5 1.5-.5-1.5-1.5-.5 1.5-.5z"/></svg>
+      </button>
+      <button class="dbtn" id="btnChecklist" title="📋 钉住项目清单">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="2.5" width="10" height="11.5" rx="2" class="o"/><path d="M5.6 6.4l1 1 1.8-2M5.6 10.4l1 1 1.8-2M10 6.5h1M10 10.5h1" class="o"/></svg>
+      </button>
+      <button class="dbtn" id="btnSettings" title="⚙ 设置与试玩台">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="2.2" class="o"/><path class="o" d="M8 1.8v1.8M8 12.4v1.8M1.8 8h1.8M12.4 8h1.8M3.6 3.6l1.3 1.3M11.1 11.1l1.3 1.3M3.6 12.4l1.3-1.3M11.1 4.9l1.3-1.3"/></svg>
+      </button>
+      <button class="dbtn" id="btnPin" title="📌 始终全局置顶">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path class="o" d="M8 14.5V10"/><path d="M4.2 10h7.6L10.4 7V3h1.1V1.6H4.5V3h1.1v4z"/></svg>
+      </button>
+      <button class="dbtn" id="btnHide" title="隐藏到托盘（双击托盘图标唤回）">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path class="o" d="M4 8h8"/></svg>
+      </button>
+    </nav>
+  </main>
+
+  <div class="preview-hud" id="previewHud" hidden>
+    <iframe id="hudFrame" title="AgyPetSquad HUD 预览" src="about:blank"></iframe>
+  </div>
+
+  <div class="studio-toast" id="studioToast" hidden></div>
+
+  <script src="/app.js"></script>
+</body>
+</html>

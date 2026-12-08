@@ -1,0 +1,24 @@
+{
+  "name": "agy-pet-squad",
+  "version": "0.2.0",
+  "description": "AgyPetSquad: Multi-AI resident & summonable floating desktop pet squad for Antigravity (Gemini + Codex + Claude + DeepSeek).",
+  "type": "module",
+  "private": true,
+  "license": "MIT (code), CC-BY-NC-SA-4.0 (character art from CrossPet)",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start:sidecar": "node sidecars/overlay/main.mjs",
+    "start:mcp": "node mcp/server.mjs",
+    "preview": "node sidecars/overlay/main.mjs --preview",
+    "build:overlay": "dotnet publish overlay-host/PetWorkflowOverlay.csproj -c Release -r win-x64 --self-contained false -o overlay-host/dist",
+    "install:local": "node scripts/install-local.mjs",
+    "uninstall:local": "node scripts/install-local.mjs --uninstall",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.12.1",
+    "zod": "^3.25.0"
+  }
+}

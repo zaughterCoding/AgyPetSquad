@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AgyPetSquad · Pet</title>
+  <link rel="stylesheet" href="/pet.css">
+</head>
+<body>
+  <main class="pet" id="pet" data-agent="gemini" data-status="idle">
+    <div class="speech" id="speech">
+      <div class="handoff" id="handoff" hidden><span id="handoffText"></span></div>
+      <div class="bubble" id="bubble"><span class="bubble-text" id="bubbleText"></span></div>
+    </div>
+
+    <div class="figure" id="figure">
+      <div class="portal" aria-hidden="true"></div>
+      <div class="shadow" aria-hidden="true"></div>
+      <div class="tilt" id="tilt">
+        <div class="body" id="body">
+          <img class="sprite" id="sprite" alt="" draggable="false">
+        </div>
+      </div>
+      <div class="fx" id="fx" aria-hidden="true">
+        <span class="fx-zzz a">z</span><span class="fx-zzz b">z</span><span class="fx-zzz c">Z</span>
+        <span class="fx-dizzy">💫</span>
+        <span class="fx-steam">💢</span>
+      </div>
+      <div class="hit" id="hit" title=""></div>
+    </div>
+
+  </main>
+
+  <aside class="studio" id="studio" hidden>
+    <div class="studio-brand"><span class="studio-logo">✦</span><div><b>独立桌宠预览</b><small id="studioAgent"></small></div></div>
+    <p class="studio-tip">浏览器预览模式 · 窗口尺寸 <span id="studioSize">—</span><br>摸头 / 戳身体 / 双击 / 右键 都能试；物理拖拽仅在原生窗口生效。</p>
+    <div class="studio-actions" id="studioAgents"></div>
+    <div class="studio-actions" id="studioFx">
+      <button data-sim="bump">撞墙</button>
+      <button data-sim="thrown">抛飞</button>
+      <button data-sim="dizzy">摇晕</button>
+      <button data-sim="dock-left">贴左边</button>
+      <button data-sim="dock-right">贴右边</button>
+      <button data-sim="undock">回到桌面</button>
+      <button data-sim="confetti">庆祝</button>
+    </div>
+  </aside>
+  <div class="preview-hud" id="previewHud" hidden><iframe id="hudFrame" title="HUD 预览"></iframe></div>
+  <div class="studio-toast" id="studioToast" hidden></div>
+
+  <script src="/pet.js"></script>
+</body>
+</html>
