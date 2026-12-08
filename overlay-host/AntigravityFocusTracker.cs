@@ -28,6 +28,7 @@ internal static class AntigravityFocusTracker
 {
     private const uint GwHwndPrev = 3, GwOwner = 4;
     private const int GwlExStyle = -20;
+    private const int WsExDlgModalFrame = 0x01;
     private const int WsExToolWindow = 0x80;
     private const int WsExTopmost = 0x08;
     private const int DwmwaExtendedFrameBounds = 9;
@@ -85,6 +86,9 @@ internal static class AntigravityFocusTracker
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     private static extern int GetWindowText(IntPtr window, StringBuilder title, int count);
 
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern int GetClassName(IntPtr window, StringBuilder className, int count);
+
     [DllImport("dwmapi.dll")]
     private static extern int DwmGetWindowAttribute(IntPtr window, int attribute, out int value, int size);
 
@@ -107,7 +111,21 @@ internal static class AntigravityFocusTracker
     public static bool IsTopmost(IntPtr window) => window != IntPtr.Zero &&
         (GetWindowLongPtr(window, GwlExStyle).ToInt64() & WsExTopmost) != 0;
 
+    private static string WindowClass(IntPtr window)
+    {
+        var name = new StringBuilder(128);
+        return GetClassName(window, name, name.Capacity) > 0 ? name.ToString() : string.Empty;
+    }
+
+    private static bool IsDialogWindow(IntPtr window)
+    {
+        if ((GetWindowLongPtr(window, GwlExStyle).ToInt64() & WsExDlgModalFrame) != 0) return true;
+        var cls = WindowClass(window);
+        return cls is "#32770" or "CabinetWClass" or "ExploreWClass";
+    }
+
     public static bool IsAntigravityWindow(IntPtr window) =>
+        window != IntPtr.Zero && !IsDialogWindow(window) &&
         GetWindowThreadProcessId(window, out var pid) != 0 && IsAntigravity(pid);
 
     internal static IntPtr WindowAbove(IntPtr window) => GetWindow(window, GwHwndPrev);
@@ -135,22 +153,24 @@ internal static class AntigravityFocusTracker
         EnumWindows((window, _) =>
         {
             if (!IsVisibleNormalWindow(window) || GetWindow(window, GwOwner) != IntPtr.Zero ||
-                !TryGetVisibleBounds(window, out var bounds)) return true;
+                IsDialogWindow(window) || !TryGetVisibleBounds(window, out var bounds)) return true;
             var minimized = IsIconic(window);
             if (!minimized && (bounds.Width < 240 || bounds.Height < 180)) return true;
             GetWindowThreadProcessId(window, out var pid);
             if (!matches.TryGetValue(pid, out var matchesProcess)) matches[pid] = matchesProcess = IsAntigravity(pid);
             if (!matchesProcess) return true;
 
+            var isAppClass = WindowClass(window).StartsWith("Chrome_WidgetWin_", StringComparison.OrdinalIgnoreCase);
             var area = minimized ? 0L : (long)bounds.Width * bounds.Height;
-            if (area > bestArea || (window == foreground && !minimized))
+            var score = (isAppClass ? 1L << 50 : 0L) + area;
+            if (score > bestArea || (window == foreground && isAppClass && !minimized))
             {
                 best = window;
                 bestBounds = bounds;
-                bestArea = area;
+                bestArea = score;
                 bestMinimized = minimized;
             }
-            return window != foreground || minimized;
+            return window != foreground || !isAppClass || minimized;
         }, IntPtr.Zero);
 
         var title = new StringBuilder(1024);
