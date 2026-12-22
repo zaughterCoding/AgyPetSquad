@@ -116,7 +116,7 @@ flowchart LR
 | DeepSeek API Key（可选） | 查询余额 | 仅发送给 `api.deepseek.com` |
 | `agy` CLI 的 `/usage` | 查询 Gemini 额度 | 由 `agy` 自行处理 |
 
-DeepSeek API Key 以**明文**保存在 `~/.gemini/antigravity/plugin_data/pet-workflow/settings.json`，也可以改用环境变量 `DEEPSEEK_API_KEY`。
+DeepSeek API Key 以**明文**保存在 `~/.gemini/antigravity/plugin_data/agy-pet-squad/settings.json`，也可以改用环境变量 `DEEPSEEK_API_KEY`。
 
 ## 常见问题
 

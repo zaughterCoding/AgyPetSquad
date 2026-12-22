@@ -981,7 +981,7 @@ test('calls all ten MCP tools and scopes workflows and demos with and without a 
   const client = new Client({ name: 'pet-workflow-tests', version: '1.0.0' });
   t.after(() => client.close());
   await client.connect(transport);
-  assert.deepEqual(client.getServerVersion(), { name: 'agy-pet-squad', version: '0.2.2' });
+  assert.deepEqual(client.getServerVersion(), { name: 'agy-pet-squad', version: '0.2.3' });
   const { tools } = await client.listTools();
   assert.deepEqual(tools.map(({ name }) => name).sort(), [
     'workflow_demo', 'workflow_finish', 'workflow_get_state', 'workflow_handoff', 'workflow_select_project', 'workflow_set_agent',
@@ -1058,8 +1058,9 @@ test('calls all ten MCP tools and scopes workflows and demos with and without a 
 });
 
 test('resolves environment-selected data directories', () => {
+  const { name } = JSON.parse(fs.readFileSync(path.join(root, 'plugin.json'), 'utf8'));
   assert.equal(resolveDataDir(), process.env.PET_WORKFLOW_DATA_DIR
-    || path.join(os.homedir(), '.gemini', 'antigravity', 'plugin_data', 'pet-workflow'));
+    || path.join(os.homedir(), '.gemini', 'antigravity', 'plugin_data', name));
 });
 
 test('installer installs AgyPetSquad, preserves custom art, handles legacy cleanup and uninstalls', { timeout: 10000 }, async (t) => {
@@ -1085,12 +1086,21 @@ test('installer installs AgyPetSquad, preserves custom art, handles legacy clean
   fs.writeFileSync(path.join(source, 'NOTICE.md'), 'Asset attribution');
   fs.mkdirSync(path.dirname(art(legacy, 'legacy.png')), { recursive: true });
   fs.writeFileSync(art(legacy, 'legacy.png'), 'custom legacy art');
+  const pluginData = path.join(home, '.gemini', 'antigravity', 'plugin_data');
+  const data = (folder, file) => path.join(pluginData, folder, file);
+  fs.mkdirSync(path.join(pluginData, 'pet-workflow'), { recursive: true });
+  fs.writeFileSync(data('pet-workflow', 'settings.json'), 'old settings');
+  fs.writeFileSync(data('pet-workflow', 'overlay-server.json'), 'stale server');
   await install('--keep-legacy');
+  assert.equal(fs.readFileSync(data('agy-pet-squad', 'settings.json'), 'utf8'), 'old settings');
+  assert.equal(fs.existsSync(data('agy-pet-squad', 'overlay-server.json')), false);
+  fs.writeFileSync(data('agy-pet-squad', 'settings.json'), 'new settings');
   assert.equal(fs.existsSync(legacy), true);
   assert.equal(fs.readFileSync(path.join(installed, 'NOTICE.md'), 'utf8'), 'Asset attribution');
   assert.equal(fs.existsSync(path.join(installed, 'skills', 'codex-bridge', 'SKILL.md')), true);
   await install();
   assert.equal(fs.existsSync(legacy), false);
+  assert.equal(fs.readFileSync(data('agy-pet-squad', 'settings.json'), 'utf8'), 'new settings');
   assert.equal(fs.readFileSync(art(installed, 'legacy.png'), 'utf8'), 'custom legacy art');
   fs.writeFileSync(art(installed, 'front.png'), 'custom front');
   fs.writeFileSync(art(installed, 'working.png'), 'custom working');

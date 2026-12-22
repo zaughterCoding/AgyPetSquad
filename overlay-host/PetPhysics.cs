@@ -3,7 +3,8 @@ using System.Drawing;
 
 namespace PetWorkflowOverlay;
 
-internal sealed record PetPosition(double Left, double Top, string? Docked);
+// Width and Height are the DIP size the position was saved at; restoring at another size would shift the pet.
+internal sealed record PetPosition(double Left, double Top, string? Docked, double? Width = null, double? Height = null);
 internal readonly record struct PhysicsEvent(string Kind, string? Side = null, double? Speed = null);
 
 // All coordinates, dimensions, and velocities in the simulation are physical desktop pixels.

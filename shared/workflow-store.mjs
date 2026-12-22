@@ -32,8 +32,9 @@ const sleep = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 
 const busy = (error) => ['EPERM', 'EBUSY', 'EACCES'].includes(error.code);
 const now = () => new Date().toISOString();
 
+// Antigravity deletes plugin_data folders that match no installed plugin, so this must equal the name in plugin.json.
 export function resolveDataDir() {
-  return process.env.PET_WORKFLOW_DATA_DIR || path.join(os.homedir(), '.gemini', 'antigravity', 'plugin_data', 'pet-workflow');
+  return process.env.PET_WORKFLOW_DATA_DIR || path.join(os.homedir(), '.gemini', 'antigravity', 'plugin_data', 'agy-pet-squad');
 }
 
 export class WorkflowInputError extends Error {}

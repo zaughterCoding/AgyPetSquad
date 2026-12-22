@@ -81,6 +81,20 @@ async function preserveArt(target, stage) {
   }
 }
 
+// Before v0.2.3 the data lived under another name, which Antigravity wipes at startup. Rescue it while Antigravity is closed.
+async function migrateData() {
+  const pluginData = path.join(os.homedir(), '.gemini', 'antigravity', 'plugin_data');
+  const old = path.join(pluginData, 'pet-workflow');
+  try {
+    if (!(await exists(old))?.isDirectory()) return;
+    await cp(old, path.join(pluginData, name), {
+      recursive: true, force: false, filter: (file) => path.basename(file) !== 'overlay-server.json',
+    });
+  } catch (error) {
+    console.warn(`Note: settings at ${old} could not be carried over: ${error.message}`);
+  }
+}
+
 async function install() {
   for (const entry of pluginFiles) {
     if (!(await exists(path.join(root, entry)))) throw new Error(`Missing ${entry}. Run npm install and npm run build:overlay first.`);
@@ -141,6 +155,7 @@ async function install() {
         }
       }
     }
+    await migrateData();
     console.log(`Installed AgyPetSquad at ${target}`);
     console.log('Restart Antigravity to load it. 重启 Antigravity 后即可看到氖基米。');
   } finally {

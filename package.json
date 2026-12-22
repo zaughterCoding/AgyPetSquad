@@ -1,6 +1,6 @@
 {
   "name": "agy-pet-squad",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "description": "AgyPetSquad: Multi-AI resident & summonable floating desktop pet squad for Antigravity (Gemini + Codex + Claude + DeepSeek).",
   "type": "module",
   "private": true,

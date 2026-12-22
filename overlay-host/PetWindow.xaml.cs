@@ -15,7 +15,6 @@ namespace PetWorkflowOverlay;
 
 public partial class PetWindow : Window
 {
-    private const double DefaultWidth = 220, DefaultHeight = 210, DefaultScale = 1.45;
     private readonly MainWindow host;
     private readonly Uri url;
     private readonly PetPhysics physics = new();
@@ -35,7 +34,11 @@ public partial class PetWindow : Window
     internal Rectangle Bounds => new((int)Math.Round(physics.X), (int)Math.Round(physics.Y), physics.Width, physics.Height);
     internal Rectangle WorkArea => host.GetStageBounds(Screen.FromRectangle(Bounds).WorkingArea);
     private bool FlushEdge => host.AttachedBounds.HasValue;
-    internal PetPosition Position => physics.Position(WorkArea, FlushEdge);
+    internal PetPosition Position => physics.Position(WorkArea, FlushEdge) with { Width = dipWidth, Height = dipHeight };
+
+    // Must match requestPetSize() in ui/pet.js, which reports the final size once the page has loaded.
+    private static (double Width, double Height) DefaultSize(double scale) =>
+        (Math.Ceiling(158 * scale + 32), Math.Ceiling(140 * scale + 72));
 
     internal PetWindow(MainWindow host, string agentId, Uri overlayUrl, CoreWebView2Environment environment, double scale,
         PetPosition? saved, LegacyPetPosition? legacy, Rectangle? spawnWork)
@@ -47,7 +50,8 @@ public partial class PetWindow : Window
         url = new Uri(overlayUrl, $"/pet.html?agent={agentId}");
         sendEvent = SendPhysicsEvent;
         Browser.DefaultBackgroundColor = Color.Transparent;
-        (dipWidth, dipHeight) = (DefaultWidth * scale / DefaultScale, DefaultHeight * scale / DefaultScale);
+        (dipWidth, dipHeight) = DefaultSize(scale);
+        if (saved is { Width: >= 80 and <= 1200, Height: >= 80 and <= 1200 }) (dipWidth, dipHeight) = (saved.Width.Value, saved.Height.Value);
         (Width, Height) = (dipWidth, dipHeight);
         if (legacy is { } old) (Left, Top) = (old.Left, old.Top);
         Handle = new WindowInteropHelper(this).EnsureHandle();
@@ -124,7 +128,7 @@ public partial class PetWindow : Window
     internal void SetDefaultScale(double scale)
     {
         if (measured) return;
-        (dipWidth, dipHeight) = (DefaultWidth * scale / DefaultScale, DefaultHeight * scale / DefaultScale);
+        (dipWidth, dipHeight) = DefaultSize(scale);
         Resize();
     }
 
