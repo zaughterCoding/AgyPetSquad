@@ -111,6 +111,9 @@ export function computeVisibleAgents(state, settings) {
     && (state.agents[id].summoned || (settings.companionMode === 'always' && state.agents[id].source !== 'manual-dismiss'))));
 }
 
+const PLACEHOLDER_TITLE = '待命中 · 多 AI 协作舞台';
+const RESTING_STATUSES = ['idle', 'sleeping', 'tired'];
+
 function requireChoice(value, choices, name) {
   if (!choices.includes(value)) throw new WorkflowInputError(`Invalid ${name}: ${value}`);
 }
@@ -123,13 +126,13 @@ function makeIdle(time = now()) {
   return {
     updatedAt: time,
     workflow: {
-      id: `wf-${randomUUID()}`, title: '待命中 · 多 AI 协作舞台',
+      id: `wf-${randomUUID()}`, title: PLACEHOLDER_TITLE,
       phase: 'idle', startedAt: null, finishedAt: null, handoffCount: 0,
     },
     agents: Object.fromEntries(AGENTS.map((id) => [id, {
       id, ...PROFILES[id], status: 'idle', currentTaskId: null, source: 'orchestrator',
       summoned: id === 'gemini', pinnedSummon: id === 'gemini',
-      summonedAt: id === 'gemini' ? time : null, dismissAt: null, updatedAt: time,
+      summonedAt: id === 'gemini' ? time : null, dismissAt: null, statusResetAt: null, updatedAt: time,
     }])),
     tasks: [],
     handoffs: [],
@@ -153,16 +156,16 @@ function nextTaskId(ids) {
 }
 
 function setAgent(state, id, changes, time) {
-  Object.assign(state.agents[id], changes, { updatedAt: time });
+  Object.assign(state.agents[id], { statusResetAt: null }, changes, { updatedAt: time });
 }
 
 function arrival(agent, time) {
-  return { summoned: true, summonedAt: agent.summoned ? agent.summonedAt ?? time : time, dismissAt: null };
+  return { summoned: true, summonedAt: agent.summoned ? agent.summonedAt ?? time : time, dismissAt: null, statusResetAt: null };
 }
 
 function departure(id) {
   return {
-    summoned: false, pinnedSummon: false, dismissAt: null, status: 'idle',
+    summoned: false, pinnedSummon: false, dismissAt: null, statusResetAt: null, status: 'idle',
     currentTaskId: null, activity: PROFILES[id].activity,
   };
 }
@@ -206,6 +209,19 @@ function updatePhase(state, status) {
     ?? PHASE_BY_STATUS[WORK_STATUS[active?.assignee]] ?? current;
   if (phase) state.workflow.phase = phase;
   else if (state.workflow.phase === 'blocked') state.workflow.phase = 'planning';
+}
+
+// Dispatches without startWorkflow never get a finishWorkflow, so settle them once everyone is resting.
+function settleAdHocWorkflow(workflow, tasks, agents) {
+  if (workflow.title !== PLACEHOLDER_TITLE || tasks.length || ['idle', 'done'].includes(workflow.phase)) return;
+  if (!AGENTS.every((id) => RESTING_STATUSES.includes(agents[id].status))) return;
+  Object.assign(workflow, { phase: 'idle', startedAt: null, finishedAt: null });
+}
+
+function participated(state, id) {
+  const since = Date.parse(state.workflow.startedAt) || 0;
+  return state.tasks.some((task) => task.assignee === id && task.startedAt)
+    || state.handoffs.some((item) => [item.from, item.to].includes(id) && Date.parse(item.timestamp) >= since);
 }
 
 function removeLock(directory, owner) {
@@ -279,19 +295,27 @@ function normalizeProject(saved, initial, id, currentTime) {
     const agent = Object.fromEntries(Object.entries(profile).map(([key, value]) => [key, previous?.[key] ?? value]));
     Object.assign(agent, { id, name: profile.name, role: profile.role });
     if (!VALID_AGENT_STATUSES.includes(agent.status)) agent.status = 'idle';
+    const busyTask = tasks.some((task) => task.assignee === id && ['in_progress', 'review'].includes(task.status));
     if (id === 'gemini') Object.assign(agent, { summoned: true, pinnedSummon: true, dismissAt: null });
     else {
       agent.summoned = previous?.summoned ?? !['idle', 'done', 'proud', 'sleeping', 'tired'].includes(agent.status);
       agent.pinnedSummon = previous?.pinnedSummon ?? previous?.keepOnStage ?? false;
       agent.dismissAt = previous && 'dismissAt' in previous ? previous.dismissAt : previous?.autoDismissAt ?? null;
       if (agent.summoned) agent.summonedAt ??= agent.updatedAt;
-      if (!agent.pinnedSummon && Date.parse(agent.dismissAt) <= currentTime
-          && !tasks.some((task) => task.assignee === id && ['in_progress', 'review'].includes(task.status))) {
+      if (!agent.pinnedSummon && Date.parse(agent.dismissAt) <= currentTime && !busyTask) {
         Object.assign(agent, departure(id));
       }
     }
+    const resetAt = Date.parse(agent.statusResetAt);
+    const legacyStaleProud = !agent.statusResetAt && agent.pinnedSummon && agent.status === 'proud'
+      && workflow.phase === 'done' && Date.parse(agent.updatedAt) + DEFAULT_AUTO_DISMISS_MS <= currentTime;
+    if (agent.summoned && !busyTask && ['done', 'proud'].includes(agent.status)
+        && ((Number.isFinite(resetAt) && resetAt <= currentTime) || legacyStaleProud)) {
+      Object.assign(agent, { status: 'idle', activity: profile.activity, currentTaskId: null, statusResetAt: null });
+    }
     return [id, agent];
   }));
+  settleAdHocWorkflow(workflow, tasks, agents);
   const expiresAt = Date.parse(saved.activeHandoff?.expiresAt);
   return {
     id, name: saved.name ?? (id === 'default' ? '默认工作区' : id), workspacePath: saved.workspacePath ?? '',
@@ -504,9 +528,11 @@ export class WorkflowStore {
         syncTaskAgent(state, id, task.id, source, time);
         const finished = oldStatus !== 'done' || oldAssignee !== id;
         if (id !== 'gemini' && finished && !hasTask(state, id, ['in_progress'])) {
+          const resetDelay = autoDismissMs > 0 ? autoDismissMs : DEFAULT_AUTO_DISMISS_MS;
           setAgent(state, id, {
             status: 'done', activity: activity ?? (task.detail || task.title), source, currentTaskId: null,
             dismissAt: agent.pinnedSummon ? null : deadline(time, autoDismissMs),
+            statusResetAt: agent.pinnedSummon ? deadline(time, resetDelay) : null,
           }, time);
         } else if (id === 'gemini' && !agent.currentTaskId) {
           setAgent(state, id, { status: 'idle', activity: activity ?? PROFILES[id].activity, source }, time);
@@ -560,15 +586,19 @@ export class WorkflowStore {
     });
   }
 
-  setAgent({ agentId, status, activity, currentTaskId, source = 'orchestrator', ...scope }) {
+  setAgent({ agentId, status, activity, currentTaskId, autoDismissMs, source = 'orchestrator', ...scope }) {
     requireChoice(agentId, AGENTS, 'agent');
     requireChoice(status, VALID_AGENT_STATUSES, 'agent status');
     return this.#change(scope, (state, time) => {
       const agent = state.agents[agentId];
+      const dismiss = status === 'done' && agentId !== 'gemini' && autoDismissMs !== undefined
+        ? { dismissAt: agent.pinnedSummon ? null : deadline(time, autoDismissMs) }
+        : {};
       setAgent(state, agentId, {
         ...(status !== 'idle' ? arrival(agent, time) : {}),
         status, activity: activity ?? (status === 'idle' ? PROFILES[agentId].activity : agent.activity),
         currentTaskId: currentTaskId === undefined ? (status === 'idle' ? null : agent.currentTaskId) : currentTaskId,
+        ...dismiss,
         source,
       }, time);
       return state;
@@ -636,6 +666,9 @@ export class WorkflowStore {
 
   finishWorkflow({ summary, markAllDone = true, autoDismissMs = DEFAULT_AUTO_DISMISS_MS, source = 'orchestrator', ...scope } = {}) {
     return this.#change(scope, (state, time) => {
+      // Companions that finished early may have left already; bring them back unless the user sent them away.
+      const celebrating = AGENTS.filter((id) => state.agents[id].summoned
+        || (state.agents[id].source !== 'manual-dismiss' && participated(state, id)));
       if (markAllDone) {
         for (const task of state.tasks) {
           task.status = 'done';
@@ -646,12 +679,13 @@ export class WorkflowStore {
       state.workflow.phase = 'done';
       state.workflow.finishedAt ??= time;
       state.activeHandoff = null;
-      for (const id of AGENTS) {
+      const resetDelay = autoDismissMs > 0 ? autoDismissMs : DEFAULT_AUTO_DISMISS_MS;
+      for (const id of celebrating) {
         const agent = state.agents[id];
-        if (!agent.summoned) continue;
         setAgent(state, id, {
-          status: 'proud', activity: id === 'gemini' && summary ? `验收通过！${summary}` : CELEBRATIONS[id],
+          ...arrival(agent, time), status: 'proud', activity: id === 'gemini' && summary ? `验收通过！${summary}` : CELEBRATIONS[id],
           dismissAt: agent.pinnedSummon ? null : deadline(time, autoDismissMs),
+          statusResetAt: agent.pinnedSummon ? deadline(time, resetDelay) : null,
           currentTaskId: null, source,
         }, time);
       }

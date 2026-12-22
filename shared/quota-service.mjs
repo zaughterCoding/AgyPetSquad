@@ -323,7 +323,13 @@ export class QuotaService {
     const result = { ...claudeEmpty, subscriptionType: text(credentials?.subscriptionType) };
     if (!credentials?.accessToken) return result;
     const expiredResult = { ...result, status: 'expired', statusText: '登录已过期', error: '请重新登录 Claude CLI' };
-    if (expired) return expiredResult;
+    const renewable = Boolean(credentials.refreshToken)
+      && !(Number(credentials.refreshTokenExpiresAt) <= Date.now());
+    if (expired) {
+      return renewable
+        ? { ...expiredResult, statusText: '等待续期', error: '令牌已到期，下次使用 Claude CLI 时会自动续期' }
+        : expiredResult;
+    }
     if (!forceRefresh) {
       const saved = optionalJson(this.claudeCacheFile);
       const age = Date.now() - saved?.fetchedAt;

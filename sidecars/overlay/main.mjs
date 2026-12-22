@@ -12,6 +12,7 @@ import {
 } from '../../shared/workflow-store.mjs';
 import { demoSteps } from '../../shared/workflow-demo.mjs';
 import { QuotaService } from './quota-service.mjs';
+import { SessionActivityWatcher } from './session-watcher.mjs';
 import { SettingsStore } from '../../shared/settings-store.mjs';
 
 const PLUGIN_ROOT = fileURLToPath(new URL('../../', import.meta.url));
@@ -151,6 +152,9 @@ export async function startServer({
   const store = new WorkflowStore(dataDir);
   const settingsStore = new SettingsStore(store.dataDir);
   const quotaService = new QuotaService({ ...watcherOptions, ...quotaOptions, dataDir: store.dataDir });
+  const sessionWatcher = new SessionActivityWatcher({
+    store, settingsStore, onChange: safeBroadcast, ...watcherOptions,
+  });
   await mkdir(store.dataDir, { recursive: true });
   const clients = new Set();
   const token = randomUUID();
@@ -200,9 +204,9 @@ export async function startServer({
     const expiries = [Date.parse(state.activeHandoff?.expiresAt)];
     for (const agent of Object.values(state.agents)) {
       expiries.push(Date.parse(agent.justSummonedUntil));
-      if (!agent.pinnedSummon && !state.tasks.some((task) =>
-        task.assignee === agent.id && ['in_progress', 'review'].includes(task.status))) {
-        expiries.push(Date.parse(agent.dismissAt));
+      if (!state.tasks.some((task) => task.assignee === agent.id && ['in_progress', 'review'].includes(task.status))) {
+        expiries.push(Date.parse(agent.statusResetAt));
+        if (!agent.pinnedSummon) expiries.push(Date.parse(agent.dismissAt));
       }
     }
     const soonest = Math.min(...expiries.filter(Number.isFinite));
@@ -396,6 +400,7 @@ export async function startServer({
   }
   const stateTimer = setInterval(safeBroadcast, statePollMs);
   const quotaTimer = setInterval(refreshInBackground, 10000);
+  await sessionWatcher.start();
   refreshInBackground();
   const keepalive = setInterval(() => {
     for (const client of clients) client.write(': keepalive\n\n');
@@ -410,13 +415,14 @@ export async function startServer({
     clearInterval(stateTimer);
     clearInterval(quotaTimer);
     clearInterval(keepalive);
+    sessionWatcher.close();
     watcher?.close();
     for (const client of clients) client.end();
     closePromise = new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
     server.closeAllConnections();
     return closePromise;
   }
-  return { server, port: serverPort, url, token, store, close };
+  return { server, port: serverPort, url, token, store, sessionWatcher, close };
 }
 
 async function run() {

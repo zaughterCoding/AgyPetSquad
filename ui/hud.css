@@ -535,14 +535,14 @@ img { -webkit-user-drag: none; }
 
 .pipeline { display: flex; align-items: center; gap: 2px; margin-top: 8px; flex-wrap: nowrap; }
 .step {
-  flex: 1 1 0;
+  flex: 1 1 auto;
   min-width: 0;
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 3px;
   height: 20px;
-  padding: 0 4px;
+  padding: 0 3px;
   border-radius: 6px;
   font-size: 10.5px;
   color: var(--text-3);
@@ -615,7 +615,7 @@ img { -webkit-user-drag: none; }
   background: var(--a, var(--accent));
   box-shadow: 0 0 0 2px rgba(15, 14, 28, 0.95), 0 0 8px var(--a, var(--accent));
 }
-.hand-top { display: flex; align-items: center; gap: 5px; font-size: 11px; font-weight: 650; }
+.hand-top { display: flex; align-items: center; gap: 3px; font-size: 11px; font-weight: 650; white-space: nowrap; }
 .hand-top img { width: 15px; height: 15px; border-radius: 4px; object-fit: cover; }
 .hand-top .arrow { color: var(--warn); font-weight: 800; }
 .hand-top time { margin-left: auto; color: var(--text-3); font-weight: 500; font-size: 10px; font-variant-numeric: tabular-nums; }

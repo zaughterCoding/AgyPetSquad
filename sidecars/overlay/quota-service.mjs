@@ -167,7 +167,11 @@ export class QuotaService {
     const result = { ...empty, subscriptionType: text(credentials?.subscriptionType) };
     if (!credentials?.accessToken) return result;
     const expiredResult = { ...result, status: 'expired', message: '请重新登录 Claude CLI' };
-    if (expired) return expiredResult;
+    const renewable = Boolean(credentials.refreshToken)
+      && !(Number(credentials.refreshTokenExpiresAt) <= Date.now());
+    if (expired) {
+      return renewable ? { ...expiredResult, message: '令牌已到期，下次使用 Claude CLI 时会自动续期' } : expiredResult;
+    }
     try {
       const response = await this.fetch('https://api.anthropic.com/api/oauth/usage', {
         method: 'GET', redirect: 'error', signal: AbortSignal.timeout(5000),

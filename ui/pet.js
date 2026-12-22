@@ -38,6 +38,14 @@
     delegating: 'delegating', handoff: 'delegating', asking: 'asking', blocked: 'oops', done: 'happy', proud: 'proud',
   };
   const RESTING = new Set(['idle', 'sleeping', 'tired']);
+  const FAREWELL_MS = 2800;
+  const VANISH_MS = 850;
+  const BYE_FALLBACK = {
+    gemini: ['拜拜喵～', '下次见喵！'],
+    codex: ['先走了。', '回见。', '任务完成，收工回巢。'],
+    claude: ['那我先下班啦～', '回头见～'],
+    deepseek: ['拜拜～我先去吃饭啦！', '下次见！'],
+  };
 
   const AMBIENT_POSES = {
     gemini: ['float', 'hum', 'stretch', 'idle2', 'idle3', 'slack', 'clawd'],
@@ -148,6 +156,7 @@
   let prevPhase = null;
   let lastBumpLineAt = 0;
   let wasVisible = null;
+  let farewellState = { key: '', text: '', sparked: false };
 
   const channel = 'BroadcastChannel' in window ? new BroadcastChannel('agy-pet-squad') : null;
 
@@ -439,32 +448,79 @@
     return (Number.isFinite(rem) && rem <= 15) || q?.low === true;
   }
 
-  function poseFor(a, now) {
+  function dismissalInfo(a, now) {
+    const status = a.status || 'idle';
+    const dismissAt = toMs(a.autoDismissAt);
+    const eligible = !a.resident && !a.pinnedSummon && Number.isFinite(dismissAt) && dismissAt > now
+      && (RESTING.has(status) || status === 'done' || status === 'proud');
+    if (!eligible) return { dismissAt: NaN, remaining: Infinity, leaving: false, vanishing: false };
+    const remaining = dismissAt - now;
+    return {
+      dismissAt,
+      remaining,
+      leaving: remaining <= FAREWELL_MS,
+      vanishing: remaining <= VANISH_MS,
+    };
+  }
+
+  function awaitingReview(a) {
+    const h = state?.activeHandoff;
+    const hExpires = toMs(h?.expiresAt);
+    const handoffBack = Boolean(h && h.from === agentId && h.to === 'gemini'
+      && (!Number.isFinite(hExpires) || hExpires > Date.now()));
+    const hasReviewTask = Array.isArray(state?.tasks)
+      && state.tasks.some((task) => task.assignee === agentId && task.status === 'review');
+    return handoffBack || hasReviewTask;
+  }
+
+  function farewellLineFor(dismissAt) {
+    const key = String(dismissAt || '');
+    if (farewellState.key !== key) {
+      const pool = lines('bye');
+      farewellState = {
+        key,
+        text: pick(pool.length ? pool : BYE_FALLBACK[agentId] || ['拜拜～']),
+        sparked: false,
+      };
+    }
+    return farewellState.text;
+  }
+
+  function poseFor(a, now, dismissal = dismissalInfo(a, now)) {
     const status = a.status || 'idle';
     if (host.dragging) return 'surprised';
     if (host.docked) return `edge_${host.docked}${host.peeking ? '_peek' : ''}`;
     if (fx.dizzyUntil > now) return 'dizzy';
     if (fx.react && fx.react.until > now) return fx.react.pose;
     if (mood.sulkUntil > now) return 'sulk';
+    if (dismissal.leaving) return 'bye';
     if (fx.celebrateUntil > now) return 'proud';
     if (a.justSummonedUntil && toMs(a.justSummonedUntil) > now) return 'roll_call';
-    const bye = toMs(a.autoDismissAt);
-    if (!a.resident && !a.pinnedSummon && Number.isFinite(bye) && bye > now && bye - now <= 2200
-      && (RESTING.has(status) || status === 'done' || status === 'proud')) return 'bye';
     if (fx.pose && fx.pose.until > now && (RESTING.has(status) || fx.remark?.user)) return fx.pose.pose;
-    if (!RESTING.has(status)) return STATUS_TO_POSE[status] || 'idle';
+    if (!RESTING.has(status)) {
+      if (status === 'handoff' && state?.activeHandoff?.from === agentId && state?.activeHandoff?.to === 'gemini') {
+        return 'happy';
+      }
+      return STATUS_TO_POSE[status] || 'idle';
+    }
     if (status === 'sleeping' || napping()) return 'sleeping';
-    if (status === 'tired' || lowQuota()) return 'tired';
+    if (awaitingReview(a)) return 'happy';
+    if (status === 'tired') return 'tired';
+    const workflowIdle = !state?.workflow?.phase || state.workflow.phase === 'idle';
+    if (workflowIdle && lowQuota()) return 'tired';
     return 'idle';
   }
 
   // ------------------------------------------------------------------ render
 
-  function bubbleFor(a, now) {
+  function bubbleFor(a, now, dismissal = dismissalInfo(a, now)) {
     const status = a.status || 'idle';
     const r = fx.remark && fx.remark.until > now ? fx.remark : null;
     if (r && r.user) return { text: r.text, cls: r.cls };
     if (host.docked) return host.peeking && r ? { text: r.text, cls: r.cls } : null;
+    if (dismissal.leaving) {
+      return { tag: '👋 告别', text: farewellLineFor(dismissal.dismissAt), cls: 'remark farewell' };
+    }
     if (a.justSummonedUntil && toMs(a.justSummonedUntil) > now) {
       return { tag: '✨ 登场', text: a.activity && !RESTING.has(status) ? a.activity : `${nameOf(agentId)} 报到！` };
     }
@@ -485,7 +541,7 @@
     const expires = toMs(h?.expiresAt);
     const live = h && isAgent(h.from) && isAgent(h.to) && h.from !== h.to && (!Number.isFinite(expires) || expires > Date.now());
     let text = '';
-    if (live && h.from === agentId) text = `✨ 派活 ➜ ${nameOf(h.to)}`;
+    if (live && h.from === agentId) text = h.to === 'gemini' ? `✦ 交付 ➜ ${nameOf(h.to)}` : `✨ 派活 ➜ ${nameOf(h.to)}`;
     else if (live && h.to === agentId) text = `✦ 接棒 ← ${nameOf(h.from)}`;
     if (!text || host.docked) {
       ui.handoff.hidden = true;
@@ -501,27 +557,78 @@
     if (Number.isFinite(expires)) scheduleTick(expires);
   }
 
+  function spawnFarewellSparks() {
+    const glyphs = ['✦', '✧', '✨', '✦', '✧'];
+    glyphs.forEach((g, i) => {
+      const s = document.createElement('span');
+      s.className = 'fx-farewell';
+      s.textContent = g;
+      s.style.setProperty('--x', `${24 + i * 13 + Math.round((Math.random() - 0.5) * 8)}%`);
+      s.style.setProperty('--drift', `${Math.round((Math.random() - 0.5) * 24)}px`);
+      s.style.animationDelay = `${(i * 0.14).toFixed(2)}s`;
+      ui.fx.appendChild(s);
+      later(() => s.remove(), 1700 + i * 140);
+    });
+  }
+
+  // An endless breathing animation keeps the GPU busy all day, so idle pets breathe, then hold still for a while.
+  const BREATH_REST_MS = 14000;
+  let breaths = 0;
+  let breathTimer = 0;
+
+  function wakeBreathing() {
+    clearTimeout(breathTimer);
+    breaths = 0;
+    ui.pet.classList.remove('still');
+  }
+
+  function onBreath(ev) {
+    if (ev.animationName !== 'breathe') return;
+    const { classList } = ui.pet;
+    if (!RESTING.has(me().status || 'idle') || classList.contains('leaving')) { breaths = 0; return; }
+    if (++breaths < (classList.contains('napping') ? 2 : 1)) return;
+    classList.add('still');
+    clearTimeout(breathTimer);
+    breathTimer = setTimeout(wakeBreathing, BREATH_REST_MS);
+  }
+
   function render() {
     const now = Date.now();
     const a = me();
     const status = a.status || 'idle';
     const justSummoned = Boolean(a.justSummonedUntil && toMs(a.justSummonedUntil) > now);
-    const pose = poseFor(a, now);
+    const dismissal = dismissalInfo(a, now);
+    const pose = poseFor(a, now, dismissal);
     let nextTick = Infinity;
 
     const visible = !state || isLead || (state.visibleAgents || []).includes(agentId);
-    if (wasVisible === false && visible) restart(ui.body, 'entering', 950);
+    if (wasVisible === false && visible) {
+      ui.pet.classList.remove('leaving', 'vanishing');
+      farewellState = { key: '', text: '', sparked: false };
+      restart(ui.body, 'entering', 950);
+    }
     wasVisible = visible;
+
+    if (!dismissal.leaving && farewellState.key) {
+      farewellState = { key: '', text: '', sparked: false };
+    }
+    if (dismissal.leaving && !farewellState.sparked && visible && !host.docked) {
+      farewellLineFor(dismissal.dismissAt);
+      farewellState.sparked = true;
+      spawnFarewellSparks();
+    }
 
     ui.pet.dataset.status = status;
     ui.pet.classList.toggle('working', !RESTING.has(status) && status !== 'done' && status !== 'proud');
     ui.pet.classList.toggle('just-summoned', justSummoned);
     ui.pet.classList.toggle('napping', pose === 'sleeping');
-    ui.pet.classList.toggle('leaving', pose === 'bye');
+    ui.pet.classList.toggle('leaving', dismissal.leaving);
+    ui.pet.classList.toggle('vanishing', dismissal.vanishing);
     ui.pet.classList.toggle('sulking', pose === 'sulk');
     ui.pet.classList.toggle('dizzy', fx.dizzyUntil > now);
     ui.pet.classList.toggle('puffed', pose === 'puffed');
     ui.pet.classList.toggle('redhot', pose === 'redhot');
+    if (!RESTING.has(status) || dismissal.leaving) wakeBreathing();
 
     // sprite
     const url = spriteUrl(pose);
@@ -533,7 +640,7 @@
     }
 
     // bubble
-    const content = bubbleFor(a, now);
+    const content = bubbleFor(a, now, dismissal);
     if (content) {
       const key = `${content.tag || ''}|${content.text}`;
       if (ui.bubbleText.dataset.key !== key) {
@@ -555,9 +662,13 @@
     }
     renderHandoff();
 
-    const dismissAt = toMs(a.autoDismissAt);
     if (justSummoned) nextTick = Math.min(nextTick, toMs(a.justSummonedUntil));
-    if (Number.isFinite(dismissAt) && dismissAt > now && dismissAt - now <= 2400) nextTick = Math.min(nextTick, dismissAt - 2200);
+    if (Number.isFinite(dismissal.dismissAt)) {
+      const byeAt = dismissal.dismissAt - FAREWELL_MS;
+      const vanishAt = dismissal.dismissAt - VANISH_MS;
+      if (now < byeAt) nextTick = Math.min(nextTick, byeAt);
+      else if (now < vanishAt) nextTick = Math.min(nextTick, vanishAt);
+    }
     if (Number.isFinite(nextTick)) scheduleTick(Math.max(now + 16, nextTick));
   }
 
@@ -1042,6 +1153,7 @@
     if (!ui.sprite.src.endsWith(fallback)) ui.sprite.src = fallback;
   });
   ui.sprite.addEventListener('animationend', (ev) => { if (ev.animationName === 'pose-pop') ui.sprite.classList.remove('swap'); });
+  ui.sprite.addEventListener('animationiteration', onBreath);
 
   // ------------------------------------------------------------------ browser preview (no native host)
 

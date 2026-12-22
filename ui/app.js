@@ -466,26 +466,72 @@
     }
   }
 
+  const FAREWELL_MS = 2800;
+  const VANISH_MS = 850;
+  const BYE_FALLBACK = {
+    gemini: ['拜拜喵～', '下次见喵！'],
+    codex: ['先走了。', '回见。', '任务完成，收工回巢。'],
+    claude: ['那我先下班啦～', '回头见～'],
+    deepseek: ['拜拜～我先去吃饭啦！', '下次见！'],
+  };
+  const farewellLines = new Map();
+
   function lowQuota(id) {
     const q = state?.quotas?.[id];
     const rem = Number(q?.fiveHour?.remainingPercent);
     return (Number.isFinite(rem) && rem <= 15) || q?.low === true;
   }
 
-  function poseFor(id, a, now) {
+  function dismissalInfo(id, a, now) {
+    const status = a.status || 'idle';
+    const dismissAt = toMs(a.autoDismissAt);
+    const eligible = !a.resident && !a.pinnedSummon && Number.isFinite(dismissAt) && dismissAt > now
+      && (RESTING.has(status) || status === 'done' || status === 'proud');
+    if (!eligible) return { dismissAt: NaN, remaining: Infinity, leaving: false, vanishing: false };
+    const remaining = dismissAt - now;
+    return { dismissAt, remaining, leaving: remaining <= FAREWELL_MS, vanishing: remaining <= VANISH_MS };
+  }
+
+  function awaitingReview(id) {
+    const h = state?.activeHandoff;
+    const hExpires = toMs(h?.expiresAt);
+    const handoffBack = Boolean(h && h.from === id && h.to === 'gemini'
+      && (!Number.isFinite(hExpires) || hExpires > Date.now()));
+    const hasReviewTask = Array.isArray(state?.tasks)
+      && state.tasks.some((task) => task.assignee === id && task.status === 'review');
+    return handoffBack || hasReviewTask;
+  }
+
+  function farewellLineFor(id, dismissAt) {
+    const key = String(dismissAt || '');
+    const cached = farewellLines.get(id);
+    if (cached && cached.key === key) return cached.text;
+    const pool = lines(id, 'bye');
+    const text = pick(pool.length ? pool : BYE_FALLBACK[id] || ['拜拜～']);
+    farewellLines.set(id, { key, text });
+    return text;
+  }
+
+  function poseFor(id, a, now, dismissal = dismissalInfo(id, a, now)) {
     const status = a.status || 'idle';
     if ((fx.pat.get(id)?.until || 0) > now) return 'pat';
+    if (dismissal.leaving) return 'bye';
     if ((fx.celebrate.get(id) || 0) > now) return 'proud';
     if (a.justSummonedUntil && toMs(a.justSummonedUntil) > now) return 'roll_call';
-    const bye = toMs(a.autoDismissAt);
-    if (!a.resident && !a.pinnedSummon && Number.isFinite(bye) && bye > now && bye - now <= 2200
-      && (RESTING.has(status) || status === 'done' || status === 'proud')) return 'bye';
     const user = fx.pose.get(id);
     const userRemark = fx.remark.get(id);
     if (user && user.until > now && (RESTING.has(status) || userRemark?.user)) return user.pose;
-    if (!RESTING.has(status)) return STATUS_TO_POSE[status] || 'idle';
+    if (!RESTING.has(status)) {
+      if (status === 'handoff' && state?.activeHandoff?.from === id && state?.activeHandoff?.to === 'gemini') {
+        return 'happy';
+      }
+      return STATUS_TO_POSE[status] || 'idle';
+    }
     if (status === 'sleeping' || napping()) return 'sleeping';
-    if (status === 'tired' || lowQuota(id)) return 'tired';
+    if (awaitingReview(id)) return 'happy';
+    if (status === 'tired') return 'tired';
+    const workflowIdle = !state?.workflow?.phase || state.workflow.phase === 'idle';
+    if (workflowIdle && lowQuota(id)) return 'tired';
     return 'idle';
   }
 
@@ -537,12 +583,15 @@
     requestPetSize();
   }
 
-  function bubbleFor(id, a, now) {
+  function bubbleFor(id, a, now, dismissal = dismissalInfo(id, a, now)) {
     const status = a.status || 'idle';
     const pat = fx.pat.get(id);
     if (pat && pat.until > now) return { text: pat.text, cls: 'remark' };
     const remark = fx.remark.get(id);
     if (remark && remark.until > now && remark.user) return { text: remark.text, cls: remark.alert ? 'remark alert' : 'remark' };
+    if (dismissal.leaving) {
+      return { tag: '👋 告别', text: farewellLineFor(id, dismissal.dismissAt), cls: 'remark' };
+    }
     if (a.justSummonedUntil && toMs(a.justSummonedUntil) > now) {
       return { tag: '✨ 登场', text: a.activity && !RESTING.has(status) ? a.activity : `${nameOf(id)} 报到！` };
     }
@@ -571,7 +620,8 @@
       const a = state?.agents?.[id] || { id, status: 'idle', resident: id === 'gemini' };
       const status = a.status || 'idle';
       const justSummoned = Boolean(a.justSummonedUntil && toMs(a.justSummonedUntil) > now);
-      const pose = poseFor(id, a, now);
+      const dismissal = dismissalInfo(id, a, now);
+      const pose = poseFor(id, a, now, dismissal);
 
       slot.dataset.status = status;
       slot.classList.toggle('working', !RESTING.has(status) && status !== 'done' && status !== 'proud');
@@ -579,7 +629,8 @@
       slot.classList.toggle('hovered', hoverId === id);
       slot.classList.toggle('celebrating', (fx.celebrate.get(id) || 0) > now);
       slot.classList.toggle('napping', pose === 'sleeping');
-      slot.classList.toggle('leaving', pose === 'bye');
+      slot.classList.toggle('leaving', dismissal.leaving);
+      slot.classList.toggle('vanishing', dismissal.vanishing);
 
       // sprite
       const img = slot.querySelector('.sprite');
@@ -597,7 +648,7 @@
 
       // bubble
       const bubble = slot.querySelector('.bubble');
-      const content = bubbleFor(id, a, now);
+      const content = bubbleFor(id, a, now, dismissal);
       const textEl = bubble.querySelector('.bubble-text');
       if (content) {
         const key = `${content.tag || ''}|${content.text}`;
@@ -623,12 +674,17 @@
         : justSummoned ? '登场!' : pose === 'sleeping' && sleepy ? '打盹' : pose === 'bye' ? '拜拜～' : (STATUS_LABELS[status] || status);
       const cd = slot.querySelector('.cd');
       const dismissAt = toMs(a.autoDismissAt);
-      if (!a.resident && !a.pinnedSummon && Number.isFinite(dismissAt) && dismissAt > now && dismissAt - now <= 60000
-        && (RESTING.has(status) || status === 'done' || status === 'proud')) {
-        cd.textContent = `${Math.ceil((dismissAt - now) / 1000)}s`;
-        nextTick = Math.min(nextTick, now + 500);
+      if (Number.isFinite(dismissal.dismissAt) && dismissal.remaining <= 60000) {
+        cd.textContent = `${Math.ceil(dismissal.remaining / 1000)}s`;
+        nextTick = Math.min(nextTick, now + 250);
       } else {
         cd.textContent = '';
+      }
+      if (Number.isFinite(dismissal.dismissAt)) {
+        const byeAt = dismissal.dismissAt - FAREWELL_MS;
+        const vanishAt = dismissal.dismissAt - VANISH_MS;
+        if (now < byeAt) nextTick = Math.min(nextTick, byeAt);
+        else if (now < vanishAt) nextTick = Math.min(nextTick, vanishAt);
       }
       if (justSummoned) nextTick = Math.min(nextTick, toMs(a.justSummonedUntil));
     }
