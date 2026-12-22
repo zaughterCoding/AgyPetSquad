@@ -2,7 +2,7 @@
 
 ## Code License
 
-The source code of **AgyPetSquad** is licensed under the **MIT License**.
+The source code of **AgyPetSquad** is licensed under the **MIT License** (see [`LICENSE`](LICENSE)).
 
 ## Character Art License (CC BY-NC-SA 4.0)
 

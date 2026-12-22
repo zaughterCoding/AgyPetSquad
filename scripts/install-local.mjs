@@ -1,14 +1,14 @@
 import { createHash } from 'node:crypto';
-import { cp, lstat, mkdir, mkdtemp, readdir, readFile, realpath, rename, rm, writeFile } from 'node:fs/promises';
+import { cp, lstat, mkdir, mkdtemp, open, readdir, readFile, realpath, rename, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { pluginFiles } from './plugin-files.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const pluginParent = path.join(os.homedir(), '.gemini', 'config', 'plugins');
 const name = 'agy-pet-squad';
 const receiptName = '.bundled-character-files.json';
-const copies = ['plugin.json', 'mcp_config.json', 'package.json', 'NOTICE.md', 'shared', 'mcp', 'sidecars', 'ui', 'assets', 'overlay-host/dist', 'node_modules'];
 const args = process.argv.slice(2);
 
 async function moveDir(src, dest) {
@@ -33,6 +33,20 @@ async function moveDir(src, dest) {
 async function exists(file) {
   try { return await lstat(file); }
   catch (error) { if (error.code !== 'ENOENT') throw error; return null; }
+}
+
+// Windows refuses to replace a running executable; stop before touching a live installation.
+async function assertNotRunning(target) {
+  let handle;
+  try { handle = await open(path.join(target, 'overlay-host', 'dist', 'PetWorkflowOverlay.exe'), 'r+'); }
+  catch (error) {
+    if (error.code === 'ENOENT') return;
+    if (['EBUSY', 'EPERM', 'EACCES'].includes(error.code)) {
+      throw new Error('AgyPetSquad is running. Quit Antigravity completely, then install again.\n桌宠正在运行：请先完全退出 Antigravity，再重新安装。');
+    }
+    throw error;
+  }
+  await handle.close();
 }
 
 async function characters(root, relative = '') {
@@ -68,7 +82,7 @@ async function preserveArt(target, stage) {
 }
 
 async function install() {
-  for (const entry of copies) {
+  for (const entry of pluginFiles) {
     if (!(await exists(path.join(root, entry)))) throw new Error(`Missing ${entry}. Run npm install and npm run build:overlay first.`);
   }
   if (!(await exists(path.join(root, 'overlay-host', 'dist', 'PetWorkflowOverlay.exe')))?.isFile()) {
@@ -84,13 +98,14 @@ async function install() {
   if (legacyInstall && (!legacyInstall.isDirectory() || await realpath(legacy) !== legacy)) {
     throw new Error(`Expected a plugin directory at ${legacy}`);
   }
+  if (previous) await assertNotRunning(target);
   const scratch = await mkdtemp(path.join(parent, `.${name}-`));
   const stage = path.join(scratch, 'new');
   const backup = path.join(scratch, 'previous');
   let keepBackup = false;
   try {
     await mkdir(stage);
-    for (const entry of copies) {
+    for (const entry of pluginFiles) {
       await mkdir(path.dirname(path.join(stage, entry)), { recursive: true });
       await cp(path.join(root, entry), path.join(stage, entry), { recursive: true, verbatimSymlinks: true });
     }
@@ -127,6 +142,7 @@ async function install() {
       }
     }
     console.log(`Installed AgyPetSquad at ${target}`);
+    console.log('Restart Antigravity to load it. 重启 Antigravity 后即可看到氖基米。');
   } finally {
     if (!keepBackup) await rm(scratch, { recursive: true, force: true, maxRetries: 3 });
   }
@@ -138,6 +154,7 @@ async function uninstall() {
   const installed = await exists(target);
   if (!installed) return;
   if (!installed.isDirectory() || await realpath(target) !== target) throw new Error(`Expected a plugin directory at ${target}`);
+  await assertNotRunning(target);
   await rm(target, { recursive: true, force: true, maxRetries: 3 });
   console.log(`Uninstalled AgyPetSquad from ${target}`);
 }

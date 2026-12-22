@@ -4,3 +4,5 @@ overlay-host/obj/
 overlay-host/dist/
 .DS_Store
 Thumbs.db
+release/
+promo/

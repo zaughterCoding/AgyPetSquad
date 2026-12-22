@@ -14,6 +14,7 @@ import { SettingsStore } from '../shared/settings-store.mjs';
 import { demoSteps } from '../shared/workflow-demo.mjs';
 import { startServer } from '../sidecars/overlay/main.mjs';
 import { QuotaService, parseAgyUsageOutput } from '../shared/quota-service.mjs';
+import { QuotaService as OverlayQuotaService } from '../sidecars/overlay/quota-service.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const run = promisify(execFile);
@@ -456,6 +457,64 @@ test('fetches Claude OAuth usage, coalesces requests, caches for three minutes a
   time += 20000;
   assert.equal((await service.getAllQuotas()).claude.status, 'expired');
   assert.equal(calls, 2);
+});
+
+test('brings early finishers back for the final celebration but respects manual dismissals', (t) => {
+  const { store, settingsStore } = fixture(t);
+  store.startWorkflow({
+    title: 'Release',
+    tasks: [
+      { id: 'a', title: 'API', assignee: 'codex' }, { id: 'b', title: 'UI', assignee: 'claude' },
+      { id: 'c', title: 'Never started', assignee: 'deepseek' },
+    ],
+  });
+  store.updateTask({ taskId: 'a', status: 'in_progress' });
+  store.updateTask({ taskId: 'a', status: 'done', autoDismissMs: 0 });
+  store.updateTask({ taskId: 'b', status: 'in_progress' });
+  assert.equal(store.read().agents.codex.summoned, false);
+  const finished = store.finishWorkflow();
+  assert.deepEqual(computeVisibleAgents(finished, settingsStore.read()), ['gemini', 'codex', 'claude']);
+  assert.equal(finished.agents.codex.status, 'proud');
+  assert.ok(Date.parse(finished.agents.codex.dismissAt) > Date.now());
+  assert.equal(finished.agents.deepseek.status, 'idle');
+  store.dismissAgent({ agentId: 'codex' });
+  assert.equal(store.finishWorkflow().agents.codex.summoned, false);
+});
+
+test('settles ad-hoc dispatches back to idle once everyone rests', (t) => {
+  const { store } = fixture(t);
+  store.recordHandoff({ from: 'gemini', to: 'codex', summary: 'Dispatch' });
+  store.recordHandoff({ from: 'codex', to: 'gemini', summary: 'Delivered', autoDismissMs: 0 });
+  assert.equal(store.read().workflow.phase, 'reviewing');
+  store.setAgent({ agentId: 'gemini', status: 'idle' });
+  const settled = store.read();
+  assert.equal(settled.workflow.phase, 'idle');
+  assert.equal(settled.workflow.startedAt, null);
+  assert.equal(settled.handoffs.length, 2);
+  assert.equal(store.recordHandoff({ from: 'gemini', to: 'codex', summary: 'Again' }).workflow.phase, 'coding');
+  store.startWorkflow({ title: 'Named', phase: 'reviewing' });
+  store.setAgent({ agentId: 'gemini', status: 'idle' });
+  assert.equal(store.read().workflow.phase, 'reviewing');
+});
+
+test('only asks for a new Claude login when the expired token cannot be renewed', async (t) => {
+  const { dir, watcherOptions, quotaOptions } = fixture(t);
+  const file = path.join(watcherOptions.claudeHome, '.credentials.json');
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  const past = Date.now() - 1000;
+  for (const [extra, message] of [
+    [{ refreshToken: 'refresh-secret' }, /自动续期/],
+    [{ refreshToken: 'refresh-secret', refreshTokenExpiresAt: past }, /重新登录/],
+    [{}, /重新登录/],
+  ]) {
+    fs.writeFileSync(file, JSON.stringify({ claudeAiOauth: { accessToken: 'oauth-secret', expiresAt: past, ...extra } }));
+    for (const Service of [QuotaService, OverlayQuotaService]) {
+      const { claude } = await new Service({ dataDir: dir, ...watcherOptions, ...quotaOptions }).getAllQuotas();
+      assert.equal(claude.status, 'expired');
+      assert.match(claude.error ?? claude.message, message);
+      assert.doesNotMatch(JSON.stringify(claude), /secret/);
+    }
+  }
 });
 
 test('returns DeepSeek balances with isolated credentials and computes Gemini quota metrics from local state', async (t) => {
@@ -1009,14 +1068,16 @@ test('installer installs AgyPetSquad, preserves custom art, handles legacy clean
   const home = path.join(dir, 'home');
   const installed = path.join(home, '.gemini', 'config', 'plugins', 'agy-pet-squad');
   const legacy = path.join(home, '.gemini', 'config', 'plugins', 'pet-workflow');
-  for (const folder of ['scripts', 'shared', 'mcp', 'sidecars', 'ui', 'assets/characters/codex', 'overlay-host/dist', 'node_modules']) {
+  for (const folder of ['scripts', 'shared', 'mcp', 'sidecars', 'skills/codex-bridge', 'ui', 'assets/characters/codex', 'overlay-host/dist', 'node_modules']) {
     fs.mkdirSync(path.join(source, folder), { recursive: true });
   }
-  for (const name of ['plugin.json', 'mcp_config.json', 'package.json', 'NOTICE.md', 'overlay-host/dist/PetWorkflowOverlay.exe']) {
+  for (const name of ['plugin.json', 'mcp_config.json', 'package.json', 'LICENSE', 'NOTICE.md', 'skills/codex-bridge/SKILL.md', 'overlay-host/dist/PetWorkflowOverlay.exe']) {
     fs.writeFileSync(path.join(source, name), '');
   }
   const command = path.join(source, 'scripts', 'install-local.mjs');
-  fs.copyFileSync(path.join(root, 'scripts', 'install-local.mjs'), command);
+  for (const name of ['install-local.mjs', 'plugin-files.mjs']) {
+    fs.copyFileSync(path.join(root, 'scripts', name), path.join(source, 'scripts', name));
+  }
   const install = (...args) => run(process.execPath, [command, ...args], { env: { ...process.env, USERPROFILE: home, HOME: home } });
   const art = (root, name) => path.join(root, 'assets', 'characters', 'codex', name);
   fs.writeFileSync(art(source, 'front.png'), 'stock front v1');
@@ -1027,6 +1088,7 @@ test('installer installs AgyPetSquad, preserves custom art, handles legacy clean
   await install('--keep-legacy');
   assert.equal(fs.existsSync(legacy), true);
   assert.equal(fs.readFileSync(path.join(installed, 'NOTICE.md'), 'utf8'), 'Asset attribution');
+  assert.equal(fs.existsSync(path.join(installed, 'skills', 'codex-bridge', 'SKILL.md')), true);
   await install();
   assert.equal(fs.existsSync(legacy), false);
   assert.equal(fs.readFileSync(art(installed, 'legacy.png'), 'utf8'), 'custom legacy art');
