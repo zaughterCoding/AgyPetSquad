@@ -182,6 +182,12 @@ npm run install:local
 
 ---
 
+## 灵感来源
+
+本项目的灵感来自 **[KCFindstr/hagemi-pet-agy](https://github.com/KCFindstr/hagemi-pet-agy)**，一只住在 Antigravity 窗口里的 Gemini 猫娘桌宠。摸头与戳一戳的情绪反应、拖拽甩出、摇晕、贴边探头、悬停看额度等玩法和效果都借鉴了它，其中拖拽与抛掷的手感参数移植自它的代码（MIT License）。
+
+AgyPetSquad 在此基础上把重心放在多 AI 协作：派活时召唤 Codex、Claude 等搭档，并展示交接、验收与任务进度。感谢原作者的创意与开源！
+
 ## 致谢与授权协议（License & Attribution）
 
 - **项目代码**：采用 **[MIT License](LICENSE)** 开源。

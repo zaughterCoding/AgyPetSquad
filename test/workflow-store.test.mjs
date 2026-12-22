@@ -981,7 +981,7 @@ test('calls all ten MCP tools and scopes workflows and demos with and without a 
   const client = new Client({ name: 'pet-workflow-tests', version: '1.0.0' });
   t.after(() => client.close());
   await client.connect(transport);
-  assert.deepEqual(client.getServerVersion(), { name: 'agy-pet-squad', version: '0.2.1' });
+  assert.deepEqual(client.getServerVersion(), { name: 'agy-pet-squad', version: '0.2.2' });
   const { tools } = await client.listTools();
   assert.deepEqual(tools.map(({ name }) => name).sort(), [
     'workflow_demo', 'workflow_finish', 'workflow_get_state', 'workflow_handoff', 'workflow_select_project', 'workflow_set_agent',
