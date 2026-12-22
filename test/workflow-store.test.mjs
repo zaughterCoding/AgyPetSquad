@@ -981,7 +981,7 @@ test('calls all ten MCP tools and scopes workflows and demos with and without a 
   const client = new Client({ name: 'pet-workflow-tests', version: '1.0.0' });
   t.after(() => client.close());
   await client.connect(transport);
-  assert.deepEqual(client.getServerVersion(), { name: 'agy-pet-squad', version: '0.2.0' });
+  assert.deepEqual(client.getServerVersion(), { name: 'agy-pet-squad', version: '0.2.1' });
   const { tools } = await client.listTools();
   assert.deepEqual(tools.map(({ name }) => name).sort(), [
     'workflow_demo', 'workflow_finish', 'workflow_get_state', 'workflow_handoff', 'workflow_select_project', 'workflow_set_agent',
@@ -1105,4 +1105,48 @@ test('installer installs AgyPetSquad, preserves custom art, handles legacy clean
   assert.equal(fs.existsSync(art(installed, 'working.png')), false);
   await install('--uninstall');
   assert.equal(fs.existsSync(installed), false);
+});
+
+test('always mode brings back companions that were dismissed by hand', async (t) => {
+  const { dir, store, settingsStore, quotaOptions, watcherOptions } = fixture(t);
+  store.applySummon({ action: 'dismiss_all' });
+  assert.deepEqual(computeVisibleAgents(store.read(), { ...settingsStore.read(), companionMode: 'always' }), ['gemini']);
+  const overlay = await startServer({ dataDir: dir, port: 0, noWindow: true, quotaOptions, watcherOptions });
+  t.after(() => overlay.close());
+  const response = await fetch(overlay.url + '/api/settings', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ companionMode: 'always' }),
+  });
+  assert.equal(response.status, 200);
+  assert.deepEqual(computeVisibleAgents(store.read(), settingsStore.read()), [...AGENTS]);
+});
+
+test('settings report where the DeepSeek key comes from without exposing it', (t) => {
+  const { settingsStore } = fixture(t);
+  const saved = process.env.DEEPSEEK_API_KEY;
+  t.after(() => { if (saved === undefined) delete process.env.DEEPSEEK_API_KEY; else process.env.DEEPSEEK_API_KEY = saved; });
+  delete process.env.DEEPSEEK_API_KEY;
+  assert.equal(settingsStore.toPublic().deepseekKeySource, null);
+  process.env.DEEPSEEK_API_KEY = 'env-key';
+  assert.equal(settingsStore.toPublic().deepseekKeySource, 'env');
+  settingsStore.update({ deepseekApiKey: 'saved-key' });
+  const settings = settingsStore.toPublic();
+  assert.equal(settings.deepseekKeySource, 'settings');
+  assert.equal(JSON.stringify(settings).includes('saved-key'), false);
+});
+
+test('dispatch quota script treats a renewable Claude token as signed in', async (t) => {
+  const { dir } = fixture(t);
+  const script = path.join(root, 'skills', 'dual-ai-orchestrator', 'scripts', 'quota-tracker.mjs');
+  const check = async (oauth) => {
+    fs.mkdirSync(path.join(dir, '.claude'), { recursive: true });
+    fs.writeFileSync(path.join(dir, '.claude', '.credentials.json'), JSON.stringify({ claudeAiOauth: oauth }));
+    const { stdout } = await run(process.execPath, [script, 'check'], {
+      env: { ...process.env, USERPROFILE: dir, HOME: dir, CLAUDE_HOME: '', CLAUDE_CONFIG_DIR: '', CODEX_HOME: '' },
+    });
+    return JSON.parse(stdout).claude;
+  };
+  const expired = { accessToken: 'test', expiresAt: 1 };
+  assert.deepEqual([(await check({ ...expired, refreshToken: 'test' })).status, (await check({ ...expired, refreshToken: 'test' })).activated], ['renewable', true]);
+  assert.equal((await check({ ...expired, refreshToken: 'test', refreshTokenExpiresAt: 1 })).activated, false);
+  assert.equal((await check(expired)).status, 'expired');
 });

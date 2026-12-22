@@ -571,7 +571,7 @@ export class WorkflowStore {
       const leaving = from !== 'gemini' && !hasTask(state, from, ['in_progress']);
       setAgent(state, from, {
         status: fromStatus ?? (from === 'gemini' ? 'delegating' : leaving ? 'done' : 'handoff'),
-        activity: fromActivity ?? `移交成果：${summary}`, source,
+        activity: fromActivity ?? `${from === 'gemini' ? '派活' : '移交成果'}：${summary}`, source,
         dismissAt: leaving && !sender.pinnedSummon ? deadline(time, autoDismissMs) : null,
       }, time);
       setAgent(state, to, {
@@ -649,6 +649,21 @@ export class WorkflowStore {
         if (id !== 'gemini') setAgent(state, id, { ...departure(id), source: 'manual-dismiss' }, time);
       }
       return state;
+    });
+  }
+
+  /** Forgets manual dismissals in every project, so "always" mode can show the whole squad again. */
+  clearManualDismissals() {
+    return this.#transaction((state) => {
+      let changed = false;
+      for (const project of Object.values(state.projects)) {
+        for (const id of AGENTS) {
+          if (project.agents[id].source !== 'manual-dismiss') continue;
+          project.agents[id].source = 'orchestrator';
+          changed = true;
+        }
+      }
+      return { changed, result: view(state) };
     });
   }
 

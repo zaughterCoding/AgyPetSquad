@@ -52,6 +52,7 @@ export class SettingsStore {
 
   toPublic(settings = this.read()) {
     const { deepseekApiKey, ...publicSettings } = settings;
-    return { ...publicSettings, hasDeepseekApiKey: Boolean(deepseekApiKey || process.env.DEEPSEEK_API_KEY) };
+    const deepseekKeySource = deepseekApiKey ? 'settings' : process.env.DEEPSEEK_API_KEY ? 'env' : null;
+    return { ...publicSettings, hasDeepseekApiKey: deepseekKeySource !== null, deepseekKeySource };
   }
 }

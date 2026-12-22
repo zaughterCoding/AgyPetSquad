@@ -70,7 +70,7 @@ public partial class MainWindow : Window
     internal Rectangle? AttachedBounds => attachedBounds;
     internal Rectangle GetStageBounds(Rectangle fallbackWork) => attachedBounds ?? fallbackWork;
 
-    private sealed record WindowPrefs(bool Pinned, bool Hidden, Dictionary<string, PetPosition>? Pets);
+    private sealed record WindowPrefs(bool Pinned, Dictionary<string, PetPosition>? Pets);
 
     public MainWindow()
     {
@@ -96,7 +96,11 @@ public partial class MainWindow : Window
         menu.Items.Add("集合！召唤全部搭档", null, async (_, _) => await SendSummon("summon_all"));
         menu.Items.Add("只留氖基米", null, async (_, _) => await SendSummon("dismiss_all"));
         menu.Items.Add("整理所有角色排好队", null, (_, _) => ArrangePets());
-        menu.Items.Add("重置窗口位置", null, (_, _) => ArrangePets(resetToCorner: true));
+        menu.Items.Add("重置窗口位置", null, (_, _) =>
+        {
+            if (hidden) SetHidden(false);
+            ArrangePets(resetToCorner: true);
+        });
         menu.Items.Add("在浏览器中打开调试页", null, (_, _) =>
         {
             try { Process.Start(new ProcessStartInfo(overlayUrl.AbsoluteUri) { UseShellExecute = true }); }
@@ -566,7 +570,7 @@ public partial class MainWindow : Window
             using var json = JsonDocument.Parse(File.ReadAllText(prefsPath));
             var prefs = json.RootElement.Deserialize<WindowPrefs>(JsonOptions);
             if (prefs is null) return;
-            (Pinned, hidden) = (prefs.Pinned, prefs.Hidden);
+            Pinned = prefs.Pinned; // Hiding is temporary: the squad always returns after a restart.
             if (prefs.Pets is not null)
             {
                 foreach (var id in Agents)
@@ -605,7 +609,7 @@ public partial class MainWindow : Window
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(prefsPath)!);
-            File.WriteAllText(temp, JsonSerializer.Serialize(new WindowPrefs(Pinned, hidden, positions), JsonOptions));
+            File.WriteAllText(temp, JsonSerializer.Serialize(new WindowPrefs(Pinned, positions), JsonOptions));
             File.Move(temp, prefsPath, true);
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException) { Trace.TraceWarning(error.Message); }

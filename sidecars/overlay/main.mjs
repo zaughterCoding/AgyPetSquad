@@ -317,7 +317,9 @@ export async function startServer({
         return json(res, 200, { ok: true, quotas: state.quotas, state });
       }
       case '/api/settings': {
-        const settings = settingsStore.update(await requestBody(req));
+        const patch = await requestBody(req);
+        const settings = settingsStore.update(patch);
+        if (patch.companionMode === 'always') store.clearManualDismissals();
         fields = { settings: settingsStore.toPublic(settings) };
         refreshInBackground();
         break;

@@ -157,6 +157,15 @@ async function readClaudeQuota() {
   };
 
   if (creds.expiresAt && Date.now() >= Number(creds.expiresAt)) {
+    // The access token is short-lived; Claude CLI renews it by itself while the refresh token is valid.
+    if (creds.refreshToken && !(Number(creds.refreshTokenExpiresAt) <= Date.now())) {
+      return {
+        ...baseInfo,
+        activated: true,
+        status: 'renewable',
+        statusText: 'Claude 短期令牌已到期，下次运行 claude 时会自动续期，可以直接派活；当前额度暂不可读。',
+      };
+    }
     return {
       ...baseInfo,
       activated: false,

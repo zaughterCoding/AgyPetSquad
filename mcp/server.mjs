@@ -9,7 +9,7 @@ import { writeDemoSnapshot } from '../shared/workflow-demo.mjs';
 
 const store = new WorkflowStore();
 const settingsStore = new SettingsStore(store.dataDir);
-const server = new McpServer({ name: 'agy-pet-squad', version: '0.2.0' });
+const server = new McpServer({ name: 'agy-pet-squad', version: '0.2.1' });
 const agent = z.enum(AGENTS);
 const status = z.enum(VALID_AGENT_STATUSES);
 const id = z.string().trim().min(1);

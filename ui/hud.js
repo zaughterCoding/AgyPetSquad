@@ -33,9 +33,9 @@
   };
   const PIPELINE = [
     { label: '规划', phase: 'planning', accent: '#9b7bff' },
-    { label: 'Codex', phase: 'coding', accent: '#6ec8ff' },
-    { label: 'DeepSeek', phase: 'reasoning', accent: '#4c8dff' },
-    { label: 'Claude', phase: 'designing', accent: '#ff8a4c' },
+    { label: 'Codex', agent: 'codex', phase: 'coding', accent: '#6ec8ff' },
+    { label: 'DeepSeek', agent: 'deepseek', phase: 'reasoning', accent: '#4c8dff' },
+    { label: 'Claude', agent: 'claude', phase: 'designing', accent: '#ff8a4c' },
     { label: '验收', phase: 'reviewing', accent: '#9b7bff' },
     { label: '完工', phase: 'done', accent: '#4ce3a1' },
   ];
@@ -756,11 +756,19 @@
   }
 
   function pipeline(phase) {
-    const idx = PIPELINE.findIndex((s) => s.phase === phase);
+    // Only companions that take part in this workflow get a step; an idle stage shows the full default flow.
+    const since = Date.parse(state.workflow?.startedAt || '') || 0;
+    const joined = new Set([
+      ...(state.tasks || []).map((t) => t.assignee),
+      ...(state.handoffs || []).filter((h) => Date.parse(h.timestamp) >= since).flatMap((h) => [h.from, h.to]),
+      ...PIPELINE.filter((s) => s.agent && (s.phase === phase || state.agents?.[s.agent]?.summoned)).map((s) => s.agent),
+    ]);
+    const steps = PIPELINE.filter((s) => !s.agent || phase === 'idle' || joined.has(s.agent));
+    const idx = steps.findIndex((s) => s.phase === phase);
     const blocked = phase === 'blocked';
-    return `<div class="pipeline">${PIPELINE.map((s, i) => {
+    return `<div class="pipeline">${steps.map((s, i) => {
       const cls = idx === -1 ? '' : i < idx || (phase === 'done' && i === idx) ? 'done' : i === idx ? 'now' : '';
-      const sep = i < PIPELINE.length - 1 ? '<span class="sep">›</span>' : '';
+      const sep = i < steps.length - 1 ? '<span class="sep">›</span>' : '';
       return `<span class="step ${blocked ? '' : cls}" style="--step:${s.accent}">${cls === 'done' && !blocked ? '✓ ' : ''}${esc(s.label)}</span>${sep}`;
     }).join('')}</div>${blocked ? '<div class="note" style="margin-top:6px;border-left-color:var(--bad)">⚠ 工作流阻塞中，等待处理</div>' : ''}`;
   }
@@ -899,9 +907,10 @@
     el.modeSeg.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.companion === cm));
     if (document.activeElement !== el.dismissInput && Number.isFinite(Number(s.autoDismissSec))) el.dismissInput.value = String(Math.round(Number(s.autoDismissSec)));
     el.ambientToggle.checked = s.ambientEnabled !== false;
-    el.keyHint.textContent = s.hasDeepseekApiKey ? '✓ 已配置（本地加密存放，不回传明文）' : '未配置 · 也可用环境变量 DEEPSEEK_API_KEY';
+    el.keyHint.textContent = s.deepseekKeySource === 'env' ? '✓ 来自环境变量 DEEPSEEK_API_KEY'
+      : s.hasDeepseekApiKey ? '✓ 已保存在本机（明文）' : '未配置 · 也可用环境变量 DEEPSEEK_API_KEY';
     el.keyHint.style.color = s.hasDeepseekApiKey ? 'var(--ok)' : '';
-    el.keyClear.disabled = !s.hasDeepseekApiKey;
+    el.keyClear.disabled = !s.hasDeepseekApiKey || s.deepseekKeySource === 'env';
     if (document.activeElement !== el.noteInput && typeof s.geminiQuotaNote === 'string' && el.noteInput.dataset.dirty !== '1') el.noteInput.value = s.geminiQuotaNote;
     syncWindowPin();
 

@@ -33,6 +33,7 @@ node $quotaScript snapshot $snapshotFile
 2. **Check Claude Activation (CRITICAL)**:
    - Inspect `claude.activated` in the JSON output.
    - If `claude.activated` is `false` (`status` is `no_credentials`, `expired`, or HTTP 401/403 `api_error`), **STOP immediately and remind the user to activate/refresh Claude first** (e.g., run `claude` in a terminal to sign in / refresh OAuth credentials). Do not proceed with Claude tasks until the user confirms activation, then re-run `snapshot`.
+   - If `status` is `renewable`, Claude is signed in and only its short-lived token has lapsed. **Dispatch normally** and do not ask the user to sign in: `claude -p` renews the token by itself. Report the starting quota as unavailable.
 
 3. **Check Codex Auth & Subscription Guard**:
    - Resolve `$codex` (preferring newest Codex desktop binary, then `PATH`, then VS Code extension) and verify login status:

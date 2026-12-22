@@ -101,6 +101,8 @@ public partial class PetWindow : Window
         if (IsVisible) return;
         Show();
         Resize();
+        // A resize while hidden never reaches the WebView2 surface; push the current size to it.
+        Browser.UpdateWindowPos();
         StartPop();
     }
 
